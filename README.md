@@ -71,8 +71,9 @@ Requisitos: Go 1.22+, um compilador C (o driver SQLite usa CGO), Node 20+ e FFmp
 
 ```bash
 (cd frontend && npm ci && npm run build)   # gera web/dist, embutido no binário
+cd backend
 go mod tidy && go build -o litenvr .
-./litenvr -config config.json              # -record para câmeras novas já gravarem
+./litenvr -config ../config.json              # -record para câmeras novas já gravarem
 ```
 
 ## Configuração
@@ -208,8 +209,11 @@ O runner entra na tailnet como nó efêmero e sai ao terminar. A conta `github-d
 ## Desenvolvimento
 
 ```bash
-./litenvr -config config.json             # backend em :8080
-cd frontend && npm run dev                # Vite em :5173, com /api apontando para :8080
+cd backend
+./litenvr -config ../config.json             # backend em :8080
+cd ../frontend && npm run dev                # Vite em :5173, com /api apontando para :8080
+
+cd ../backend
 go test ./...                             # testes (credenciais, banco, detector, validações)
 ```
 
@@ -224,16 +228,16 @@ go test ./...                             # testes (credenciais, banco, detector
 ## Estrutura
 
 ```
-main.go          configuração, flags, inicialização
-camera.go        gravação (FFmpeg segment), análise, movimento, ao vivo
-registry.go      câmeras em execução, sincronizadas com o banco
-store.go         SQLite (câmeras, controles, configurações)
-storage.go       retenção, modo "só movimento", limite de disco
-alarm.go         painel de alarme
-mqtt.go          cliente MQTT mínimo + Home Assistant discovery
-discovery.go     WS-Discovery, varredura, ONVIF, teste de URL
-web.go           API REST, backup, frontend embutido
-openapi.yaml     especificação OpenAPI 3.0
+backend/main.go          configuração, flags, inicialização
+backend/camera.go        gravação (FFmpeg segment), análise, movimento, ao vivo
+backend/registry.go      câmeras em execução, sincronizadas com o banco
+backend/store.go         SQLite (câmeras, controles, configurações)
+backend/storage.go       retenção, modo "só movimento", limite de disco
+backend/alarm.go         painel de alarme
+backend/mqtt.go          cliente MQTT mínimo + Home Assistant discovery
+backend/discovery.go     WS-Discovery, varredura, ONVIF, teste de URL
+backend/web.go           API REST, backup, frontend embutido
+backend/openapi.yaml  especificação OpenAPI 3.0
 frontend/        React + Vite + TypeScript
 charts/litenvr/  Helm chart (LiteNVR + Mosquitto)
 deploy/          conta restrita (RBAC), gerador de kubeconfig e valores do cluster

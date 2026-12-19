@@ -10,9 +10,9 @@ RUN npm run build
 FROM golang:1.24-alpine AS build
 RUN apk add --no-cache build-base
 WORKDIR /src
-COPY go.mod go.sum* ./
-COPY *.go openapi.yaml ./
-COPY web/docs.html ./web/
+COPY backend/go.mod backend/go.sum* ./
+COPY backend/*.go backend/openapi.yaml ./
+COPY backend/web/docs.html ./web/
 COPY --from=web /src/web/dist ./web/dist
 RUN go mod tidy && go mod download
 RUN CGO_ENABLED=1 go build -trimpath -tags "sqlite_omit_load_extension osusergo netgo" \

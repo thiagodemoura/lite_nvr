@@ -16,7 +16,7 @@ recordings:
 #   kubernetes.io/hostname: NOME_DO_NO
 
 ingress:
-  enabled: false
+  enabled: true
   className: ""
   host: nvr.aries.lan.net
 
