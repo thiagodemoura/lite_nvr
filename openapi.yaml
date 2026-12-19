@@ -1,0 +1,685 @@
+openapi: 3.0.3
+info:
+  title: LiteNVR API
+  version: 0.2.0
+  description: |
+    DVR virtual leve para câmeras IP (RTSP/ONVIF), com integração ao Home Assistant via MQTT.
+
+    - Todos os comandos (POST) exigem `Content-Type: application/json`.
+    - Se `auth` estiver configurado, use autenticação HTTP Basic.
+    - Os mesmos controles existem no MQTT: `litenvr/<camera>/set/<controle>` com `ON`/`OFF`
+      e `litenvr/alarm/set` com `ARM_AWAY`, `ARM_HOME` ou `DISARM`.
+servers:
+  - url: ./
+    description: Este servidor
+security:
+  - basicAuth: []
+tags:
+  - name: Estado
+  - name: Alarme
+  - name: Câmeras
+  - name: Vídeo
+  - name: Gravações
+  - name: Descoberta
+  - name: Backup
+paths:
+  /api/info:
+    get:
+      tags: [Estado]
+      summary: Versão e pastas em uso (gravações, banco, dados)
+      operationId: getInfo
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Info" }
+
+  /api/status:
+    get:
+      tags: [Estado]
+      summary: Estado do alarme e de todas as câmeras
+      operationId: getStatus
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/alarm:
+    post:
+      tags: [Alarme]
+      summary: Arma ou desarma o alarme
+      description: Armado, movimento numa câmera com alertas ligados muda o estado para `triggered` e salva uma foto.
+      operationId: setAlarm
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [command]
+              properties:
+                command: { type: string, enum: [ARM_AWAY, ARM_HOME, DISARM] }
+      responses:
+        "200":
+          description: Novo estado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  alarm: { $ref: "#/components/schemas/AlarmState" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /api/cameras:
+    get:
+      tags: [Câmeras]
+      summary: Lista as câmeras salvas no banco (sem as senhas)
+      operationId: listCameras
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CameraView" }
+    post:
+      tags: [Câmeras]
+      summary: Adiciona uma câmera (salva no banco SQLite)
+      description: Usuário e senha podem vir em campos próprios ou dentro da URL; são guardados separados da URL.
+      operationId: addCamera
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CameraInput" }
+      responses:
+        "201":
+          description: Câmera criada e conectando
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CameraStatus" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /api/cameras/{name}:
+    put:
+      tags: [Câmeras]
+      summary: Altera endereço, usuário, senha, pasta e ajustes de uma câmera
+      description: Senha vazia mantém a atual. Os controles (gravar, alertas...) não mudam. A câmera reconecta.
+      operationId: updateCamera
+      parameters: [{ $ref: "#/components/parameters/CameraName" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CameraInput" }
+      responses:
+        "200":
+          description: Câmera atualizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CameraView" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Câmeras]
+      summary: Remove uma câmera adicionada pela API ou pela tela
+      description: Câmeras do arquivo de configuração não podem ser removidas por aqui. As gravações ficam no disco.
+      operationId: removeCamera
+      parameters: [{ $ref: "#/components/parameters/CameraName" }]
+      responses:
+        "204": { description: Removida }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/cameras/{name}/config:
+    get:
+      tags: [Câmeras]
+      summary: Dados de uma câmera (sem a senha)
+      operationId: getCameraConfig
+      parameters: [{ $ref: "#/components/parameters/CameraName" }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CameraView" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/backup:
+    get:
+      tags: [Backup]
+      summary: Baixa o backup das câmeras e configurações (JSON)
+      operationId: getBackup
+      parameters:
+        - name: secrets
+          in: query
+          description: "1 para incluir as senhas das câmeras (em texto puro)"
+          schema: { type: string, enum: ["0", "1"], default: "0" }
+      responses:
+        "200":
+          description: Arquivo de backup
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Backup" }
+
+  /api/backup.db:
+    get:
+      tags: [Backup]
+      summary: Baixa uma cópia consistente do banco SQLite
+      operationId: getBackupDB
+      responses:
+        "200":
+          description: Arquivo .db
+          content:
+            application/vnd.sqlite3:
+              schema: { type: string, format: binary }
+
+  /api/restore:
+    post:
+      tags: [Backup]
+      summary: Restaura um backup JSON
+      description: |
+        - `merge`: cria e atualiza câmeras.
+        - `replace`: também remove as câmeras criadas pela tela que não estão no backup.
+        Câmeras do arquivo de configuração não são alteradas. Backup sem senhas mantém a senha atual das câmeras existentes.
+      operationId: restoreBackup
+      parameters:
+        - name: mode
+          in: query
+          schema: { type: string, enum: [merge, replace], default: merge }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Backup" }
+      responses:
+        "200":
+          description: Resumo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  criadas: { type: integer }
+                  atualizadas: { type: integer }
+                  removidas: { type: integer }
+                  ignoradas: { type: integer }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /api/cameras/{name}/{flag}:
+    post:
+      tags: [Câmeras]
+      summary: Liga ou desliga um controle da câmera
+      description: |
+        - `enabled`: câmera ligada (desligada, nada roda: útil para privacidade)
+        - `record`: gravação
+        - `motion_detection`: detecção de movimento
+        - `alerts`: movimento dispara o alarme quando armado
+      operationId: setCameraFlag
+      parameters:
+        - $ref: "#/components/parameters/CameraName"
+        - name: flag
+          in: path
+          required: true
+          schema: { type: string, enum: [enabled, record, motion_detection, alerts] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: ["on"]
+              properties:
+                "on": { type: boolean }
+      responses:
+        "200":
+          description: Estado atualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CameraStatus" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/cameras/{name}/snapshot:
+    post:
+      tags: [Câmeras]
+      summary: Tira e salva uma foto
+      operationId: saveSnapshot
+      parameters: [{ $ref: "#/components/parameters/CameraName" }]
+      responses:
+        "200":
+          description: Foto salva
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  file: { type: string, example: 20261219-143012.jpg }
+                  url: { type: string, example: media/sala/snapshots/20261219-143012.jpg }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /api/cameras/{name}/snapshot.jpg:
+    get:
+      tags: [Vídeo]
+      summary: Imagem atual (JPEG)
+      description: Use como "Still Image URL" na integração MJPEG do Home Assistant.
+      operationId: getSnapshot
+      parameters: [{ $ref: "#/components/parameters/CameraName" }]
+      responses:
+        "200":
+          description: Imagem
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /api/cameras/{name}/live.mjpg:
+    get:
+      tags: [Vídeo]
+      summary: Vídeo ao vivo (MJPEG)
+      description: Fluxo contínuo `multipart/x-mixed-replace`. Use como "MJPEG URL" no Home Assistant.
+      operationId: getLive
+      parameters: [{ $ref: "#/components/parameters/CameraName" }]
+      responses:
+        "200":
+          description: Fluxo MJPEG
+          content:
+            multipart/x-mixed-replace:
+              schema: { type: string, format: binary }
+
+  /api/cameras/{name}/recordings:
+    get:
+      tags: [Gravações]
+      summary: Trechos gravados em um dia
+      operationId: listRecordings
+      parameters:
+        - $ref: "#/components/parameters/CameraName"
+        - $ref: "#/components/parameters/Date"
+      responses:
+        "200":
+          description: Mais recentes primeiro
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Segment" }
+
+  /api/cameras/{name}/events:
+    get:
+      tags: [Gravações]
+      summary: Eventos de movimento em um dia
+      operationId: listEvents
+      parameters:
+        - $ref: "#/components/parameters/CameraName"
+        - $ref: "#/components/parameters/Date"
+      responses:
+        "200":
+          description: Mais recentes primeiro
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Event" }
+
+  /api/cameras/{name}/snapshots:
+    get:
+      tags: [Gravações]
+      summary: Fotos salvas em um dia
+      operationId: listSnapshots
+      parameters:
+        - $ref: "#/components/parameters/CameraName"
+        - $ref: "#/components/parameters/Date"
+      responses:
+        "200":
+          description: Nomes dos arquivos, mais recentes primeiro
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string, example: 20261219-143012.jpg }
+
+  /media/{name}/{file}:
+    get:
+      tags: [Gravações]
+      summary: Baixa ou reproduz um trecho gravado (MP4)
+      description: Aceita `Range`, então o player pode avançar no vídeo. Adicione `?download` para baixar.
+      operationId: getRecording
+      parameters:
+        - $ref: "#/components/parameters/CameraName"
+        - name: file
+          in: path
+          required: true
+          schema: { type: string, pattern: '^\d{8}-\d{6}\.mp4$', example: 20261219-143000.mp4 }
+      responses:
+        "200":
+          description: Vídeo
+          content:
+            video/mp4:
+              schema: { type: string, format: binary }
+        "404": { description: Não encontrado }
+
+  /media/{name}/snapshots/{file}:
+    get:
+      tags: [Gravações]
+      summary: Baixa uma foto salva
+      operationId: getSavedSnapshot
+      parameters:
+        - $ref: "#/components/parameters/CameraName"
+        - name: file
+          in: path
+          required: true
+          schema: { type: string, pattern: '^\d{8}-\d{6}\.jpg$', example: 20261219-143012.jpg }
+      responses:
+        "200":
+          description: Imagem
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "404": { description: Não encontrada }
+
+  /api/discovery/defaults:
+    get:
+      tags: [Descoberta]
+      summary: Sub-rede sugerida para a busca
+      operationId: discoveryDefaults
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  subnet: { type: string, example: 192.168.1.0/24 }
+
+  /api/discovery/scan:
+    post:
+      tags: [Descoberta]
+      summary: Procura câmeras na rede
+      description: WS-Discovery (ONVIF, multicast) e varredura das portas 554 e 8554. Máximo /22. Leva até 30 s.
+      operationId: discoveryScan
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                subnet: { type: string, example: 192.168.1.0/24 }
+      responses:
+        "200":
+          description: Aparelhos encontrados
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  subnet: { type: string }
+                  devices:
+                    type: array
+                    items: { $ref: "#/components/schemas/FoundDevice" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /api/discovery/streams:
+    post:
+      tags: [Descoberta]
+      summary: Lista os fluxos de vídeo de uma câmera
+      description: Consulta via ONVIF (GetProfiles/GetStreamUri) e acrescenta endereços comuns por fabricante.
+      operationId: discoveryStreams
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ip]
+              properties:
+                ip: { type: string, example: 192.168.1.50 }
+                onvif: { type: string, example: "http://192.168.1.50/onvif/device_service" }
+                user: { type: string, example: admin }
+                password: { type: string, format: password }
+      responses:
+        "200":
+          description: Fluxos candidatos
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StreamsResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /api/discovery/test:
+    post:
+      tags: [Descoberta]
+      summary: Testa uma URL capturando um quadro
+      operationId: discoveryTest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url: { type: string, example: "rtsp://admin:senha@192.168.1.50:554/cam/realmonitor?channel=1&subtype=1" }
+      responses:
+        "200":
+          description: Resultado (veja `ok`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TestResult" }
+
+  /healthz:
+    get:
+      tags: [Estado]
+      summary: Verificação de vida (sem autenticação)
+      operationId: healthz
+      security: []
+      responses:
+        "200":
+          description: ok
+          content:
+            text/plain:
+              schema: { type: string, example: ok }
+
+components:
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+  parameters:
+    CameraName:
+      name: name
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[a-z0-9_-]{1,32}$', example: sala }
+    Date:
+      name: date
+      in: query
+      description: "Dia no formato AAAA-MM-DD (padrão: hoje)"
+      schema: { type: string, format: date, example: "2026-12-19" }
+  responses:
+    BadRequest:
+      description: Requisição inválida
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Usuário ou senha ausentes ou errados
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Não encontrado
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: Operação não permitida
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unavailable:
+      description: Câmera sem imagem no momento
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+    AlarmState:
+      type: string
+      enum: [disarmed, armed_away, armed_home, triggered]
+    Status:
+      type: object
+      properties:
+        alarm: { $ref: "#/components/schemas/AlarmState" }
+        cameras:
+          type: array
+          items: { $ref: "#/components/schemas/CameraStatus" }
+    CameraStatus:
+      type: object
+      properties:
+        name: { type: string, example: sala }
+        title: { type: string, example: Sala }
+        record_mode: { type: string, enum: [motion, continuous] }
+        enabled: { type: boolean, description: Câmera ligada }
+        record_enabled: { type: boolean, description: Gravação ligada }
+        motion_enabled: { type: boolean, description: Detecção de movimento ligada }
+        alerts_enabled: { type: boolean, description: Alertas ligados }
+        online: { type: boolean, description: Conectada à câmera }
+        recording: { type: boolean, description: Gravando neste momento }
+        motion: { type: boolean, description: Movimento neste momento }
+        last_motion: { type: string, format: date-time, nullable: true }
+        error: { type: string, description: Último erro de conexão }
+        removable: { type: boolean, description: Adicionada pela tela (pode ser removida) }
+    CameraInput:
+      type: object
+      required: [name, record_url]
+      properties:
+        name: { type: string, pattern: '^[a-z0-9_-]{1,32}$', example: sala }
+        title: { type: string, example: Sala }
+        record_url: { type: string, description: Fluxo principal (gravação), example: "rtsp://192.168.1.50:554/cam/realmonitor?channel=1&subtype=0" }
+        sub_url: { type: string, description: Fluxo secundário (ao vivo e movimento), example: "rtsp://192.168.1.50:554/cam/realmonitor?channel=1&subtype=1" }
+        username: { type: string, example: admin }
+        password: { type: string, format: password, description: "Senha ou chave de acesso. No PUT, vazio mantém a atual." }
+        storage_path: { type: string, description: "Pasta própria das gravações (caminho absoluto). Vazio = pasta geral.", example: /mnt/hd2/sala }
+        record_mode: { type: string, enum: [motion, continuous], default: motion }
+        audio: { type: boolean, default: false }
+        alerts: { type: boolean, default: true }
+        live_fps: { type: integer, default: 5 }
+        live_width: { type: integer, default: 640 }
+        motion:
+          type: object
+          properties:
+            enabled: { type: boolean, default: true }
+            threshold_pct: { type: number, default: 1.0, description: "% da imagem que precisa mudar" }
+            pixel_diff: { type: integer, default: 25 }
+            hold_seconds: { type: integer, default: 15 }
+            pre_seconds: { type: integer, default: 10 }
+            post_seconds: { type: integer, default: 15 }
+    CameraView:
+      description: Câmera como está no banco, sem a senha.
+      allOf:
+        - $ref: "#/components/schemas/CameraInput"
+        - type: object
+          properties:
+            source: { type: string, enum: [ui, config], description: "config = vem do arquivo de configuração (não editável pela API)" }
+            enabled: { type: boolean }
+            record_enabled: { type: boolean }
+            motion_enabled: { type: boolean }
+            alerts_enabled: { type: boolean }
+            has_password: { type: boolean }
+            dir: { type: string, description: Pasta onde as gravações desta câmera são salvas }
+            status: { $ref: "#/components/schemas/CameraStatus" }
+    Backup:
+      type: object
+      required: [app, cameras]
+      properties:
+        app: { type: string, enum: [litenvr] }
+        version: { type: integer, example: 1 }
+        exported_at: { type: string, format: date-time }
+        includes_secrets: { type: boolean }
+        cameras:
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/CameraInput"
+              - type: object
+                properties:
+                  source: { type: string, enum: [ui, config] }
+                  enabled: { type: boolean }
+                  record_enabled: { type: boolean }
+                  motion_enabled: { type: boolean }
+                  alerts_enabled: { type: boolean }
+        settings:
+          type: object
+          additionalProperties: { type: string }
+    Info:
+      type: object
+      properties:
+        version: { type: string }
+        data_dir: { type: string }
+        recordings_dir: { type: string }
+        db_path: { type: string }
+        record_default: { type: boolean, description: Câmeras novas começam gravando (flag -record) }
+        retention_days: { type: integer }
+        max_disk_gb: { type: number }
+        mqtt: { type: boolean }
+        auth: { type: boolean }
+    Segment:
+      type: object
+      properties:
+        file: { type: string, example: 20261219-143000.mp4 }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        size: { type: integer, format: int64 }
+        recording: { type: boolean, description: Ainda sendo gravado }
+        motion: { type: boolean, description: Teve movimento neste trecho }
+    Event:
+      type: object
+      properties:
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        kind: { type: string, enum: [motion, sem_analise] }
+        peak: { type: number, description: "Maior % da imagem em movimento" }
+    FoundDevice:
+      type: object
+      properties:
+        ip: { type: string }
+        ports: { type: array, items: { type: integer } }
+        onvif: { type: string }
+        name: { type: string }
+        model: { type: string }
+        configured: { type: string, description: "Nome da câmera, se já cadastrada" }
+    StreamCandidate:
+      type: object
+      properties:
+        label: { type: string }
+        url: { type: string }
+        source: { type: string, enum: [onvif, modelo] }
+        width: { type: integer }
+        height: { type: integer }
+        codec: { type: string }
+    StreamsResult:
+      type: object
+      properties:
+        manufacturer: { type: string }
+        model: { type: string }
+        onvif_error: { type: string }
+        streams:
+          type: array
+          items: { $ref: "#/components/schemas/StreamCandidate" }
+    TestResult:
+      type: object
+      properties:
+        ok: { type: boolean }
+        error: { type: string }
+        codec: { type: string, example: h264 }
+        width: { type: integer }
+        height: { type: integer }
+        image: { type: string, description: "data:image/jpeg;base64,..." }

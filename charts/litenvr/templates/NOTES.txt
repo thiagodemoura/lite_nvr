@@ -1,0 +1,27 @@
+LiteNVR instalado.
+
+1) Abrir a tela (fora do cluster, sem ingress):
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "litenvr.fullname" . }} 8080:{{ .Values.service.port }}
+   e acesse http://localhost:8080  (API: /docs)
+{{- if .Values.ingress.enabled }}
+   ou http://{{ .Values.ingress.host }}
+{{- end }}
+{{- if .Values.auth.enabled }}
+
+   Usuário: {{ .Values.auth.username }}
+   Senha:   kubectl -n {{ .Release.Namespace }} get secret {{ include "litenvr.secretName" . }} -o jsonpath='{.data.NVR_PASSWORD}' | base64 -d
+{{- end }}
+
+2) Gravações em {{ .Values.recordings.mountPath }}{{ if .Values.recordings.hostPath }} (pasta do nó {{ .Values.recordings.hostPath }}){{ end }}. Banco SQLite em /data/litenvr.db.
+   Gravação: {{ if .Values.recording.enabled }}LIGADA ao iniciar{{ else }}desligada (padrão). Ligue por câmera na tela ou no Home Assistant, ou use --set recording.enabled=true{{ end }}.
+
+3) Home Assistant -> Configurações > Dispositivos e serviços > MQTT:
+   Broker:  {{ include "litenvr.mqttHost" . }}{{ if .Values.mqtt.enabled }} (de dentro do cluster: {{ include "litenvr.mqttName" . }}.{{ .Release.Namespace }}.svc.cluster.local){{ end }}
+   Usuário: {{ .Values.mqtt.username }}
+   Senha:   kubectl -n {{ .Release.Namespace }} get secret {{ include "litenvr.secretName" . }} -o jsonpath='{.data.MQTT_PASSWORD}' | base64 -d
+   O painel de alarme e as câmeras aparecem sozinhos (MQTT discovery).
+
+4) Adicionar câmeras: na tela, "Procurar câmeras".
+{{- if not .Values.hostNetwork }}
+   A busca ONVIF por multicast precisa de --set hostNetwork=true; a varredura da porta 554 e o IP manual funcionam sem isso.
+{{- end }}

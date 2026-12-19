@@ -1,0 +1,120 @@
+// Cliente da API do LiteNVR (mesmos tipos do openapi.yaml).
+
+export type AlarmState = 'disarmed' | 'armed_away' | 'armed_home' | 'triggered'
+export type Flag = 'enabled' | 'record' | 'motion_detection' | 'alerts'
+
+export interface CameraStatus {
+  name: string
+  title: string
+  record_mode: 'motion' | 'continuous'
+  enabled: boolean
+  record_enabled: boolean
+  motion_enabled: boolean
+  alerts_enabled: boolean
+  online: boolean
+  recording: boolean
+  motion: boolean
+  last_motion?: string
+  error?: string
+  removable: boolean
+}
+
+export interface MotionConfig {
+  threshold_pct?: number
+  pixel_diff?: number
+  hold_seconds?: number
+  pre_seconds?: number
+  post_seconds?: number
+}
+
+export interface CameraInput {
+  name?: string
+  title: string
+  record_url: string
+  sub_url: string
+  username: string
+  password: string
+  record_mode: 'motion' | 'continuous'
+  storage_path: string
+  audio?: boolean
+  live_fps?: number
+  live_width?: number
+  motion?: MotionConfig
+}
+
+export interface CameraView extends Omit<CameraInput, 'password'> {
+  name: string
+  source: 'ui' | 'config'
+  enabled: boolean
+  record_enabled: boolean
+  motion_enabled: boolean
+  alerts_enabled: boolean
+  has_password: boolean
+  dir: string
+  status?: CameraStatus
+}
+
+export interface Segment { file: string; start: string; end: string; size: number; recording: boolean; motion: boolean }
+export interface MotionEvent { start: string; end: string; kind: 'motion' | 'sem_analise'; peak?: number }
+export interface FoundDevice { ip: string; ports: number[]; onvif?: string; name?: string; model?: string; configured?: string }
+export interface StreamCandidate { label: string; url: string; source: 'onvif' | 'modelo' | 'manual'; width?: number; height?: number; codec?: string }
+export interface StreamsResult { manufacturer?: string; model?: string; onvif_error?: string; streams: StreamCandidate[] }
+export interface TestResult { ok: boolean; error?: string; codec?: string; width?: number; height?: number; image?: string }
+export interface Info {
+  version: string; data_dir: string; recordings_dir: string; db_path: string; record_default: boolean
+  retention_days: number; max_disk_gb: number; mqtt: boolean; auth: boolean
+}
+
+async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const r = await fetch(url, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}))
+    throw new Error(j.error || `${r.status} ${r.statusText}`)
+  }
+  if (r.status === 204) return undefined as T
+  return r.json()
+}
+
+const enc = encodeURIComponent
+
+export const api = {
+  status: () => req<{ alarm: AlarmState; cameras: CameraStatus[] }>('GET', 'api/status'),
+  info: () => req<Info>('GET', 'api/info'),
+  alarm: (command: 'ARM_AWAY' | 'ARM_HOME' | 'DISARM') => req<{ alarm: AlarmState }>('POST', 'api/alarm', { command }),
+  setFlag: (name: string, flag: Flag, on: boolean) => req<CameraStatus>('POST', `api/cameras/${enc(name)}/${flag}`, { on }),
+  snapshot: (name: string) => req<{ file: string; url: string }>('POST', `api/cameras/${enc(name)}/snapshot`, {}),
+  cameras: () => req<CameraView[]>('GET', 'api/cameras'),
+  camera: (name: string) => req<CameraView>('GET', `api/cameras/${enc(name)}/config`),
+  addCamera: (c: CameraInput) => req<CameraStatus>('POST', 'api/cameras', c),
+  updateCamera: (name: string, c: CameraInput) => req<CameraView>('PUT', `api/cameras/${enc(name)}`, c),
+  removeCamera: (name: string) => req<void>('DELETE', `api/cameras/${enc(name)}`),
+  recordings: (name: string, date: string) => req<Segment[]>('GET', `api/cameras/${enc(name)}/recordings?date=${date}`),
+  events: (name: string, date: string) => req<MotionEvent[]>('GET', `api/cameras/${enc(name)}/events?date=${date}`),
+  snapshots: (name: string, date: string) => req<string[]>('GET', `api/cameras/${enc(name)}/snapshots?date=${date}`),
+  discoveryDefaults: () => req<{ subnet: string }>('GET', 'api/discovery/defaults'),
+  scan: (subnet: string) => req<{ subnet: string; devices: FoundDevice[] }>('POST', 'api/discovery/scan', { subnet }),
+  streams: (b: { ip: string; onvif: string; user: string; password: string }) => req<StreamsResult>('POST', 'api/discovery/streams', b),
+  test: (url: string) => req<TestResult>('POST', 'api/discovery/test', { url }),
+  restore: (data: unknown, mode: 'merge' | 'replace') => req<Record<string, number>>('POST', `api/restore?mode=${mode}`, data),
+}
+
+export const liveUrl = (name: string) => `api/cameras/${enc(name)}/live.mjpg`
+export const mediaUrl = (name: string, file: string) =>
+  file.endsWith('.jpg') ? `media/${enc(name)}/snapshots/${file}` : `media/${enc(name)}/${file}`
+
+export const maskUrl = (u: string) => u.replace(/(:\/\/[^:/@]+:)[^@]*@/, '$1***@')
+export const fmtTime = (t: string) => new Date(t).toLocaleTimeString('pt-BR')
+export const fmtDur = (a: string, b: string) => {
+  const s = Math.max(0, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 1000))
+  return s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`
+}
+export const today = () => {
+  const d = new Date()
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
+export const slug = (s: string) =>
+  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32)

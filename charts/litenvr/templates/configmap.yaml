@@ -1,0 +1,25 @@
+{{- $cams := list -}}
+{{- range .Values.cameras -}}
+{{- $c := deepCopy . -}}
+{{- if not (hasKey $c "record_mode") -}}{{- $_ := set $c "record_mode" $.Values.recording.mode -}}{{- end -}}
+{{- $cams = append $cams $c -}}
+{{- end -}}
+{{- $cfg := dict "listen" ":8080" "data_dir" "/data" "recordings_dir" .Values.recordings.mountPath
+    "retention_days" .Values.recording.retentionDays
+    "max_disk_gb" .Values.recording.maxDiskGB
+    "segment_seconds" .Values.recording.segmentSeconds
+    "mqtt" (dict "host" (include "litenvr.mqttHost" .) "user" "${MQTT_USER}" "password" "${MQTT_PASSWORD}"
+                 "prefix" .Values.mqtt.topicPrefix "discovery_prefix" .Values.mqtt.discoveryPrefix)
+    "cameras" $cams -}}
+{{- if .Values.auth.enabled -}}
+{{- $_ := set $cfg "auth" (dict "user" .Values.auth.username "password" "${NVR_PASSWORD}") -}}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "litenvr.fullname" . }}
+  labels:
+    {{- include "litenvr.labels" . | nindent 4 }}
+data:
+  config.json: |
+    {{- toPrettyJson $cfg | nindent 4 }}

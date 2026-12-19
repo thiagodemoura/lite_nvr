@@ -1,0 +1,307 @@
+package main
+
+// Registro de câmeras, apoiado no banco SQLite. As câmeras do arquivo de
+// configuração (source=config) são sincronizadas a cada início; as criadas
+// pela tela ou pela API (source=ui) vivem só no banco.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"sync"
+)
+
+type Registry struct {
+	cfg   *Config
+	hooks Hooks
+	ctx   context.Context
+	store *Store
+	wg    sync.WaitGroup
+
+	mu     sync.RWMutex
+	list   []*Camera
+	byName map[string]*Camera
+
+	OnAdd    func(c *Camera)
+	OnRemove func(name string)
+}
+
+func newRegistry(ctx context.Context, cfg *Config, store *Store, hooks Hooks) *Registry {
+	return &Registry{cfg: cfg, hooks: hooks, ctx: ctx, store: store, byName: map[string]*Camera{}}
+}
+
+func (r *Registry) All() []*Camera {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return append([]*Camera(nil), r.list...)
+}
+
+func (r *Registry) Get(name string) *Camera {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.byName[name]
+}
+
+func (r *Registry) dirFor(rec CameraRecord) string {
+	if rec.StoragePath != "" {
+		return rec.StoragePath
+	}
+	return filepath.Join(r.cfg.RecordingsDir, rec.Name)
+}
+
+// start cria e inicia o objeto de uma câmera a partir do registro do banco.
+func (r *Registry) start(rec CameraRecord) *Camera {
+	c := newCamera(rec, r.dirFor(rec), r.cfg.FFmpeg, r.cfg.SegmentSeconds, r.hooks)
+	c.persist = func(flag string, on bool) {
+		if err := r.store.SetFlag(rec.Name, flag, on); err != nil {
+			log.Printf("[%s] não consegui salvar %s no banco: %v", rec.Name, flag, err)
+		}
+	}
+	r.mu.Lock()
+	r.list = append(r.list, c)
+	r.byName[rec.Name] = c
+	r.mu.Unlock()
+
+	cctx, cancel := context.WithCancel(r.ctx)
+	c.stop = cancel
+	r.wg.Add(1)
+	go func() {
+		defer r.wg.Done()
+		c.Start(cctx, &c.wg)
+		c.wg.Wait()
+	}()
+	return c
+}
+
+// halt para uma câmera e espera o FFmpeg fechar o MP4.
+func (r *Registry) halt(name string) {
+	r.mu.Lock()
+	c := r.byName[name]
+	if c != nil {
+		delete(r.byName, name)
+		for i, x := range r.list {
+			if x == c {
+				r.list = append(r.list[:i], r.list[i+1:]...)
+				break
+			}
+		}
+	}
+	r.mu.Unlock()
+	if c != nil {
+		c.stop()
+		c.wg.Wait()
+	}
+}
+
+// Load sincroniza o arquivo de configuração com o banco e inicia todas as câmeras.
+func (r *Registry) Load() error {
+	r.migrateJSON()
+	inConfig := map[string]bool{}
+	for _, cc := range r.cfg.Cameras {
+		inConfig[cc.Name] = true
+		rec := CameraRecord{CameraConfig: cc, Source: "config"}
+		if old, err := r.store.GetCamera(cc.Name); err == nil { // já existe: mantém os controles
+			if old.Source == "ui" {
+				log.Printf("câmera %s existe no banco e no arquivo de configuração; vale a do arquivo", cc.Name)
+			}
+			rec.Enabled, rec.RecordEnabled, rec.MotionEnabled, rec.AlertsEnabled =
+				old.Enabled, old.RecordEnabled, old.MotionEnabled, old.AlertsEnabled
+		} else {
+			rec.Enabled, rec.RecordEnabled = true, r.cfg.RecordDefault
+			rec.MotionEnabled, rec.AlertsEnabled = *cc.Motion.Enabled, *cc.Alerts
+		}
+		if err := r.store.SaveCamera(rec); err != nil {
+			return err
+		}
+	}
+	all, err := r.store.ListCameras()
+	if err != nil {
+		return err
+	}
+	for _, rec := range all {
+		if rec.Source == "config" && !inConfig[rec.Name] {
+			log.Printf("câmera %s saiu do arquivo de configuração; removida do banco", rec.Name)
+			r.store.DeleteCamera(rec.Name)
+			continue
+		}
+		if err := normalizeCamera(&rec.CameraConfig); err != nil {
+			log.Printf("câmera %s ignorada: %v", rec.Name, err)
+			continue
+		}
+		r.start(rec)
+	}
+	return nil
+}
+
+// migrateJSON importa o cameras.json da versão anterior (uma vez).
+func (r *Registry) migrateJSON() {
+	path := filepath.Join(r.cfg.DataDir, "cameras.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	var list []CameraConfig
+	if json.Unmarshal(raw, &list) == nil {
+		for _, cc := range list {
+			if normalizeCamera(&cc) != nil {
+				continue
+			}
+			if _, err := r.store.GetCamera(cc.Name); err == nil {
+				continue
+			}
+			r.store.SaveCamera(CameraRecord{CameraConfig: cc, Source: "ui", Enabled: true,
+				RecordEnabled: r.cfg.RecordDefault, MotionEnabled: *cc.Motion.Enabled, AlertsEnabled: *cc.Alerts})
+		}
+		log.Printf("cameras.json importado para o banco (%d câmera(s))", len(list))
+	}
+	os.Rename(path, path+".importado")
+}
+
+// prepare valida a câmera e a pasta de gravação.
+func (r *Registry) prepare(cc *CameraConfig) error {
+	if err := normalizeCamera(cc); err != nil {
+		return err
+	}
+	dir := r.dirFor(CameraRecord{CameraConfig: *cc})
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("não consegui criar a pasta de gravação %s: %v", dir, err)
+	}
+	probe := filepath.Join(dir, ".teste-escrita")
+	if err := os.WriteFile(probe, nil, 0o644); err != nil {
+		return fmt.Errorf("sem permissão de escrita em %s", dir)
+	}
+	os.Remove(probe)
+	return nil
+}
+
+// Add cria uma câmera pela tela ou pela API.
+func (r *Registry) Add(cc CameraConfig) (*Camera, error) {
+	if err := r.prepare(&cc); err != nil {
+		return nil, err
+	}
+	if _, err := r.store.GetCamera(cc.Name); err == nil || r.Get(cc.Name) != nil {
+		return nil, fmt.Errorf("já existe uma câmera chamada %s", cc.Name)
+	}
+	rec := CameraRecord{CameraConfig: cc, Source: "ui", Enabled: true, RecordEnabled: r.cfg.RecordDefault,
+		MotionEnabled: *cc.Motion.Enabled, AlertsEnabled: *cc.Alerts}
+	if err := r.store.SaveCamera(rec); err != nil {
+		return nil, err
+	}
+	c := r.start(rec)
+	log.Printf("câmera adicionada: %s", cc.Name)
+	if r.OnAdd != nil {
+		r.OnAdd(c)
+	}
+	return c, nil
+}
+
+// Update troca a definição de uma câmera (endereço, usuário, senha, pasta...).
+// Senha vazia mantém a atual. Os controles (gravar, alertas...) são mantidos.
+func (r *Registry) Update(name string, cc CameraConfig) (*Camera, error) {
+	old, err := r.store.GetCamera(name)
+	if err != nil {
+		return nil, err
+	}
+	if old.Source == "config" {
+		return nil, errors.New("esta câmera vem do arquivo de configuração; altere-a lá")
+	}
+	cc.Name = name
+	if cc.Password == "" {
+		cc.Password = old.Password
+	}
+	if err := r.prepare(&cc); err != nil {
+		return nil, err
+	}
+	rec := CameraRecord{CameraConfig: cc, Source: old.Source, Enabled: old.Enabled, RecordEnabled: old.RecordEnabled,
+		MotionEnabled: old.MotionEnabled, AlertsEnabled: old.AlertsEnabled}
+	if err := r.store.SaveCamera(rec); err != nil {
+		return nil, err
+	}
+	r.halt(name)
+	c := r.start(rec)
+	log.Printf("câmera atualizada: %s", name)
+	if r.OnAdd != nil {
+		r.OnAdd(c)
+	}
+	return c, nil
+}
+
+// Remove para e apaga uma câmera. As gravações ficam no disco.
+func (r *Registry) Remove(name string) error {
+	rec, err := r.store.GetCamera(name)
+	if err != nil {
+		return err
+	}
+	if rec.Source == "config" {
+		return errors.New("esta câmera está no arquivo de configuração; remova-a de lá")
+	}
+	r.halt(name)
+	if err := r.store.DeleteCamera(name); err != nil {
+		return err
+	}
+	log.Printf("câmera removida: %s", name)
+	if r.OnRemove != nil {
+		r.OnRemove(name)
+	}
+	return nil
+}
+
+// Restore aplica um backup: "merge" cria/atualiza; "replace" também remove as que não estão nele.
+func (r *Registry) Restore(b Backup, mode string) (map[string]int, error) {
+	stats := map[string]int{"criadas": 0, "atualizadas": 0, "removidas": 0, "ignoradas": 0}
+	keep := map[string]bool{}
+	for _, rec := range b.Cameras {
+		keep[rec.Name] = true
+		cur, err := r.store.GetCamera(rec.Name)
+		exists := err == nil
+		if exists && cur.Source == "config" {
+			stats["ignoradas"]++
+			continue
+		}
+		if rec.Password == "" && exists { // backup sem senhas: mantém a atual
+			rec.Password = cur.Password
+			if rec.Username == "" {
+				rec.Username = cur.Username
+			}
+		}
+		rec.Source = "ui"
+		cc := rec.CameraConfig
+		if err := r.prepare(&cc); err != nil {
+			log.Printf("restauração: %s ignorada: %v", rec.Name, err)
+			stats["ignoradas"]++
+			continue
+		}
+		rec.CameraConfig = cc
+		if err := r.store.SaveCamera(rec); err != nil {
+			return stats, err
+		}
+		r.halt(rec.Name)
+		c := r.start(rec)
+		if r.OnAdd != nil {
+			r.OnAdd(c)
+		}
+		if exists {
+			stats["atualizadas"]++
+		} else {
+			stats["criadas"]++
+		}
+	}
+	if mode == "replace" {
+		all, _ := r.store.ListCameras()
+		for _, rec := range all {
+			if rec.Source == "ui" && !keep[rec.Name] {
+				if r.Remove(rec.Name) == nil {
+					stats["removidas"]++
+				}
+			}
+		}
+	}
+	log.Printf("restauração (%s): %v", mode, stats)
+	return stats, nil
+}
+
+func (r *Registry) Wait() { r.wg.Wait() }

@@ -1,0 +1,132 @@
+# ---------------------------------------------------------------------------
+# LiteNVR
+# ---------------------------------------------------------------------------
+image:
+  # Gere a imagem com: docker build -t <registro>/litenvr:0.1.0 . && docker push ...
+  repository: litenvr
+  tag: ""            # padrão: appVersion do chart
+  pullPolicy: IfNotPresent
+
+# Para imagem privada no ghcr.io: kubectl create secret docker-registry ghcr-pull ...
+imagePullSecrets: []
+#  - name: ghcr-pull
+
+timezone: America/Fortaleza
+
+# Gravação: por padrão NÃO grava. true = câmeras novas começam gravando (flag -record).
+# Ligar/desligar por câmera (tela ou Home Assistant) fica salvo no banco SQLite.
+recording:
+  enabled: false
+  mode: motion          # padrão das câmeras: motion | continuous
+  retentionDays: 7
+  maxDiskGB: 0          # 0 = sem limite (use um valor menor que o volume)
+  segmentSeconds: 300
+
+# Login da tela web e da API (HTTP Basic). Senha vazia = gera uma aleatória.
+auth:
+  enabled: true
+  username: admin
+  password: ""
+
+# Câmeras fixas (opcional). Também dá para adicionar pela tela "Procurar câmeras";
+# essas ficam salvas no volume (cameras.json).
+# Use ${VARIAVEL} nas URLs para senhas que estão em cameraSecrets.
+cameras: []
+#  - name: sala
+#    title: Sala
+#    record_url: "rtsp://admin:${SALA_KEY}@192.168.88.21:554/cam/realmonitor?channel=1&subtype=0"
+#    sub_url: "rtsp://admin:${SALA_KEY}@192.168.88.21:554/cam/realmonitor?channel=1&subtype=1"
+#  - name: quarto
+#    title: Quarto
+#    record_url: "rtsp://admin:${QUARTO_KEY}@192.168.88.31/live/mpeg4"
+#    alerts: false
+
+# Senhas das câmeras, viram variáveis de ambiente (Secret).
+cameraSecrets: {}
+#  SALA_KEY: "chave-de-acesso"
+#  QUARTO_KEY: "outra-chave"
+
+# Secret já existente com as chaves acima (e NVR_PASSWORD / MQTT_PASSWORD),
+# em vez de colocar senhas no values.
+existingSecret: ""
+
+# A busca ONVIF (multicast) só enxerga a rede de casa com hostNetwork.
+# A varredura da porta 554 funciona sem isso, se o pod alcança a rede das câmeras.
+hostNetwork: false
+
+# Volume de dados: banco SQLite (câmeras, senhas, controles), fotos e eventos. Pequeno.
+persistence:
+  enabled: true
+  storageClass: ""
+  size: 2Gi
+  accessMode: ReadWriteOnce
+  existingClaim: ""
+
+# Volume das gravações (grande). Use UM destes: PVC novo, PVC existente ou pasta do nó.
+recordings:
+  mountPath: /recordings  # vira o recordings_dir do LiteNVR
+  existingClaim: ""
+  hostPath: ""            # ex.: /mnt/hd/cameras (fixe o pod no nó com nodeSelector)
+  storageClass: ""        # evite volumes replicados (escrita constante)
+  size: 100Gi
+  accessMode: ReadWriteOnce
+
+# Volumes extras, para câmeras com "pasta das gravações" própria (ex.: outro disco).
+extraVolumes: []
+#  - name: hd2
+#    hostPath: { path: /mnt/hd2, type: Directory }
+extraVolumeMounts: []
+#  - name: hd2
+#    mountPath: /mnt/hd2
+
+service:
+  type: ClusterIP
+  port: 8080
+
+ingress:
+  enabled: false
+  className: ""
+  host: nvr.aries.lan.net
+  annotations: {}
+  tls: []
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 96Mi
+  limits:
+    memory: 768Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# ---------------------------------------------------------------------------
+# MQTT (Mosquitto) — usado pelo LiteNVR e pelo Home Assistant
+# ---------------------------------------------------------------------------
+mqtt:
+  # false = não instala o Mosquitto; use externalHost para um broker que você já tem
+  enabled: true
+  externalHost: ""      # ex.: mosquitto.home.svc.cluster.local:1883
+  image:
+    repository: eclipse-mosquitto
+    tag: "2.0.20"
+    pullPolicy: IfNotPresent
+  # Mesmo usuário para o LiteNVR e o Home Assistant. Senha vazia = gera uma aleatória.
+  username: homeassistant
+  password: ""
+  topicPrefix: litenvr
+  discoveryPrefix: homeassistant
+  service:
+    type: ClusterIP     # LoadBalancer/NodePort se o Home Assistant estiver fora do cluster
+    port: 1883
+  persistence:
+    enabled: true
+    storageClass: ""
+    size: 1Gi
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      memory: 128Mi

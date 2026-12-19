@@ -1,0 +1,35 @@
+{
+  "listen": ":8080",
+  "data_dir": "/data",
+  "recordings_dir": "/recordings",
+  "retention_days": 7,
+  "max_disk_gb": 100,
+  "segment_seconds": 300,
+  "auth": { "user": "admin", "password": "${NVR_PASSWORD}" },
+  "mqtt": {
+    "host": "mosquitto:1883",
+    "user": "${MQTT_USER}",
+    "password": "${MQTT_PASSWORD}"
+  },
+  "cameras": [
+    {
+      "name": "sala",
+      "title": "Sala",
+      "record_url": "rtsp://192.168.88.21:554/cam/realmonitor?channel=1&subtype=0",
+      "sub_url": "rtsp://192.168.88.21:554/cam/realmonitor?channel=1&subtype=1",
+      "username": "admin",
+      "password": "${SALA_KEY}",
+      "record_mode": "motion"
+    },
+    {
+      "name": "quarto",
+      "title": "Quarto",
+      "record_url": "rtsp://192.168.88.31/live/mpeg4",
+      "username": "admin",
+      "password": "${QUARTO_KEY}",
+      "storage_path": "/mnt/hd2/quarto",
+      "alerts": false,
+      "motion": { "threshold_pct": 2.0 }
+    }
+  ]
+}

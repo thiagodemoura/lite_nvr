@@ -1,0 +1,9 @@
+/litenvr
+/litenvr.exe
+/frontend/node_modules
+/data
+/recordings
+*.db
+*.db-shm
+*.db-wal
+config.json

@@ -1,0 +1,24 @@
+# Valores do LiteNVR no cluster de casa (aries). Sem senhas: elas ficam no Secret
+# gerado pelo chart (e reaproveitado a cada deploy) ou em existingSecret.
+# A imagem e a versão são definidas pelo workflow deploy.yml.
+
+recording:
+  enabled: false        # câmeras novas começam sem gravar
+  retentionDays: 7
+  maxDiskGB: 0
+
+# Gravações numa pasta do nó (ajuste o caminho e o nome do nó).
+recordings:
+  hostPath: ""          # ex.: /mnt/hd/cameras
+  size: 100Gi
+
+# nodeSelector:
+#   kubernetes.io/hostname: NOME_DO_NO
+
+ingress:
+  enabled: false
+  className: ""
+  host: nvr.aries.lan.net
+
+# A busca ONVIF por multicast precisa da rede do nó.
+hostNetwork: false

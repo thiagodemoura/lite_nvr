@@ -1,0 +1,131 @@
+{{- if .Values.mqtt.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "litenvr.mqttName" . }}
+  labels:
+    {{- include "litenvr.labels" . | nindent 4 }}
+data:
+  mosquitto.conf: |
+    listener 1883
+    allow_anonymous false
+    password_file /mosquitto/auth/passwd
+    persistence true
+    persistence_location /mosquitto/data/
+    log_dest stdout
+    log_type error
+    log_type warning
+    log_type notice
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "litenvr.mqttName" . }}
+  labels:
+    {{- include "litenvr.labels" . | nindent 4 }}
+    app.kubernetes.io/name: mosquitto
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mosquitto
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mosquitto
+        app.kubernetes.io/instance: {{ .Release.Name }}
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+    spec:
+      securityContext:
+        runAsUser: 1883
+        runAsGroup: 1883
+        runAsNonRoot: true
+        fsGroup: 1883
+      initContainers:
+        # gera o arquivo de senhas (com hash) a partir do Secret
+        - name: passwd
+          image: "{{ .Values.mqtt.image.repository }}:{{ .Values.mqtt.image.tag }}"
+          imagePullPolicy: {{ .Values.mqtt.image.pullPolicy }}
+          command: ["sh", "-c", 'mosquitto_passwd -c -b /mosquitto/auth/passwd "$MQTT_USER" "$MQTT_PASSWORD" && chmod 0600 /mosquitto/auth/passwd']
+          env:
+            - name: MQTT_USER
+              valueFrom: { secretKeyRef: { name: {{ include "litenvr.secretName" . }}, key: MQTT_USER } }
+            - name: MQTT_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ include "litenvr.secretName" . }}, key: MQTT_PASSWORD } }
+          volumeMounts:
+            - { name: auth, mountPath: /mosquitto/auth }
+      containers:
+        - name: mosquitto
+          image: "{{ .Values.mqtt.image.repository }}:{{ .Values.mqtt.image.tag }}"
+          imagePullPolicy: {{ .Values.mqtt.image.pullPolicy }}
+          command: ["mosquitto", "-c", "/mosquitto/config/mosquitto.conf"]
+          ports:
+            - name: mqtt
+              containerPort: 1883
+          readinessProbe:
+            tcpSocket: { port: mqtt }
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: { port: mqtt }
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /mosquitto/config, readOnly: true }
+            - { name: auth, mountPath: /mosquitto/auth, readOnly: true }
+            - { name: data, mountPath: /mosquitto/data }
+          resources:
+            {{- toYaml .Values.mqtt.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "litenvr.mqttName" . }}
+        - name: auth
+          emptyDir: {}
+        - name: data
+          {{- if .Values.mqtt.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "litenvr.mqttName" . }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "litenvr.mqttName" . }}
+  labels:
+    {{- include "litenvr.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.mqtt.service.type }}
+  selector:
+    app.kubernetes.io/name: mosquitto
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: mqtt
+      port: {{ .Values.mqtt.service.port }}
+      targetPort: mqtt
+{{- if .Values.mqtt.persistence.enabled }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "litenvr.mqttName" . }}
+  labels:
+    {{- include "litenvr.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- if .Values.mqtt.persistence.storageClass }}
+  storageClassName: {{ .Values.mqtt.persistence.storageClass | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.mqtt.persistence.size }}
+{{- end }}
+{{- end }}

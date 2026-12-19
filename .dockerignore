@@ -1,0 +1,7 @@
+frontend/node_modules
+web/dist
+litenvr
+*.db
+data
+recordings
+.git

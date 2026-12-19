@@ -1,0 +1,7 @@
+apiVersion: v2
+name: litenvr
+description: DVR virtual leve (Go + FFmpeg) com broker MQTT (Mosquitto) para o Home Assistant
+type: application
+version: 0.2.0
+appVersion: "0.2.0"
+keywords: [nvr, dvr, camera, rtsp, onvif, home-assistant, mqtt]
