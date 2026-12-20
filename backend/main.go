@@ -5,6 +5,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -41,8 +43,19 @@ type Config struct {
 }
 
 type AuthConfig struct {
-	User     string `json:"user"`
-	Password string `json:"password"`
+	User       string        `json:"user"`
+	Password   string        `json:"password"`
+	SessionKey string        `json:"session_key"` // assina o cookie de sessão; vazio = chave aleatória a cada partida
+	Google     *GoogleConfig `json:"google"`      // login com Google (opcional)
+}
+
+// GoogleConfig liga o login com Google. Só e-mails da lista entram.
+type GoogleConfig struct {
+	ClientID      string   `json:"client_id"`
+	ClientSecret  string   `json:"client_secret"`
+	RedirectURL   string   `json:"redirect_url"` // <endereço público>/login/oauth2/code/google
+	AllowedEmails []string `json:"allowed_emails"`
+	Issuer        string   `json:"issuer"` // vazio = https://accounts.google.com (existe para testes)
 }
 
 type MQTTConfig struct {
@@ -123,6 +136,25 @@ func loadConfig(path string) (*Config, error) {
 		if c.Auth.User == "" || c.Auth.Password == "" {
 			// login configurado mas sem senha (ex.: variável não definida): melhor parar do que abrir sem senha
 			return nil, errors.New("auth: usuário ou senha vazios (a variável de ambiente da senha está definida?); remova o bloco auth para rodar sem login")
+		}
+		c.Auth.SessionKey = os.ExpandEnv(c.Auth.SessionKey)
+		if g := c.Auth.Google; g != nil {
+			g.ClientID = os.ExpandEnv(g.ClientID)
+			g.ClientSecret = os.ExpandEnv(g.ClientSecret)
+			if g.ClientID == "" || g.ClientSecret == "" || g.RedirectURL == "" || len(g.AllowedEmails) == 0 {
+				return nil, errors.New("auth.google: client_id, client_secret, redirect_url e allowed_emails são obrigatórios (as variáveis estão definidas?)")
+			}
+			if len(c.Auth.SessionKey) < 16 {
+				return nil, errors.New("auth.google: session_key precisa ter pelo menos 16 caracteres")
+			}
+		}
+		if c.Auth.SessionKey == "" {
+			raw := make([]byte, 32)
+			if _, err := rand.Read(raw); err != nil {
+				return nil, err
+			}
+			c.Auth.SessionKey = hex.EncodeToString(raw)
+			log.Print("auth: session_key não definida; usando uma chave aleatória (as sessões acabam ao reiniciar)")
 		}
 	}
 	if c.MQTT != nil {
