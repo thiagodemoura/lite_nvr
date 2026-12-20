@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/gin-gonic/gin"
 )
 
 // Frontend React já compilado (npm run build gera web/dist).
@@ -47,63 +49,81 @@ func page(ctype string, body []byte) http.HandlerFunc {
 
 func newServer(cfg *Config, reg *Registry, alarm *Alarm, store *Store) http.Handler {
 	s := &server{cfg: cfg, reg: reg, alarm: alarm, store: store}
-	mux := http.NewServeMux()
-	dist, _ := fs.Sub(distFS, "web/dist")
-	static := http.FileServerFS(dist)
-	mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/assets/") {
-			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable") // nomes com hash
-		}
-		static.ServeHTTP(w, r)
-	}))
-	mux.HandleFunc("GET /docs", page("text/html; charset=utf-8", docsHTML))
-	mux.HandleFunc("GET /api/info", s.info)
-	mux.HandleFunc("GET /api/cameras", s.listCameras)
-	mux.HandleFunc("GET /api/cameras/{name}/config", s.cam(s.cameraConfig))
-	mux.HandleFunc("PUT /api/cameras/{name}", s.cam(s.updateCamera))
-	mux.HandleFunc("GET /api/backup", s.backup)
-	mux.HandleFunc("GET /api/backup.db", s.backupDB)
-	mux.HandleFunc("POST /api/restore", s.restore)
-	mux.HandleFunc("GET /openapi.yaml", page("application/yaml; charset=utf-8", openapiYAML))
-	mux.HandleFunc("GET /api/discovery/defaults", s.discoveryDefaults)
-	mux.HandleFunc("POST /api/discovery/scan", s.discoveryScan)
-	mux.HandleFunc("POST /api/discovery/streams", s.discoveryStreams)
-	mux.HandleFunc("POST /api/discovery/test", s.discoveryTest)
-	mux.HandleFunc("POST /api/cameras", s.addCamera)
-	mux.HandleFunc("DELETE /api/cameras/{name}", s.cam(s.removeCamera))
-	mux.HandleFunc("GET /api/status", s.status)
-	mux.HandleFunc("POST /api/alarm", s.setAlarm)
-	mux.HandleFunc("GET /api/cameras/{name}/live.mjpg", s.cam(s.live))
-	mux.HandleFunc("GET /api/cameras/{name}/snapshot.jpg", s.cam(s.snapshot))
-	mux.HandleFunc("POST /api/cameras/{name}/snapshot", s.cam(s.saveSnapshot))
-	mux.HandleFunc("POST /api/cameras/{name}/{flag}", s.cam(s.setFlag))
-	mux.HandleFunc("GET /api/cameras/{name}/recordings", s.cam(s.recordings))
-	mux.HandleFunc("GET /api/cameras/{name}/events", s.cam(s.events))
-	mux.HandleFunc("GET /api/cameras/{name}/snapshots", s.cam(s.snapshots))
-	mux.HandleFunc("GET /media/{name}/{file}", s.cam(s.media))
-	mux.HandleFunc("GET /media/{name}/snapshots/{file}", s.cam(s.media))
-
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/healthz" {
-			w.Write([]byte("ok"))
-			return
-		}
-		if a := cfg.Auth; a != nil {
-			u, p, ok := r.BasicAuth()
-			if !ok || subtle.ConstantTimeCompare([]byte(u), []byte(a.User)) != 1 ||
-				subtle.ConstantTimeCompare([]byte(p), []byte(a.Password)) != 1 {
-				w.Header().Set("WWW-Authenticate", `Basic realm="LiteNVR"`)
-				httpError(w, http.StatusUnauthorized, "acesso negado")
+	router := gin.New()
+	router.Use(gin.Recovery())
+	router.Use(func(c *gin.Context) {
+		r := c.Request
+		if r.URL.Path != "/healthz" {
+			if a := cfg.Auth; a != nil {
+				u, p, ok := r.BasicAuth()
+				if !ok || subtle.ConstantTimeCompare([]byte(u), []byte(a.User)) != 1 ||
+					subtle.ConstantTimeCompare([]byte(p), []byte(a.Password)) != 1 {
+					c.Header("WWW-Authenticate", `Basic realm="LiteNVR"`)
+					httpError(c.Writer, http.StatusUnauthorized, "acesso negado")
+					c.Abort()
+					return
+				}
+			}
+			// Comandos só com JSON: impede que outro site dispare ações pelo navegador.
+			if (r.Method == http.MethodPost || r.Method == http.MethodPut) && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+				httpError(c.Writer, http.StatusUnsupportedMediaType, "use Content-Type: application/json")
+				c.Abort()
 				return
 			}
 		}
-		// Comandos só com JSON: impede que outro site dispare ações pelo navegador.
-		if (r.Method == http.MethodPost || r.Method == http.MethodPut) && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-			httpError(w, http.StatusUnsupportedMediaType, "use Content-Type: application/json")
-			return
-		}
-		mux.ServeHTTP(w, r)
+		c.Next()
 	})
+
+	dist, _ := fs.Sub(distFS, "web/dist")
+	static := http.FileServerFS(dist)
+	router.GET("/healthz", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
+
+	handle := func(method, path string, h http.HandlerFunc) {
+		router.Handle(method, path, ginHandler(h))
+	}
+	handle(http.MethodGet, "/docs", page("text/html; charset=utf-8", docsHTML))
+	handle(http.MethodGet, "/api/info", s.info)
+	handle(http.MethodGet, "/api/cameras", s.listCameras)
+	handle(http.MethodGet, "/api/cameras/:name/config", s.cam(s.cameraConfig))
+	handle(http.MethodPut, "/api/cameras/:name", s.cam(s.updateCamera))
+	handle(http.MethodGet, "/api/backup", s.backup)
+	handle(http.MethodGet, "/api/backup.db", s.backupDB)
+	handle(http.MethodPost, "/api/restore", s.restore)
+	handle(http.MethodGet, "/openapi.yaml", page("application/yaml; charset=utf-8", openapiYAML))
+	handle(http.MethodGet, "/api/discovery/defaults", s.discoveryDefaults)
+	handle(http.MethodPost, "/api/discovery/scan", s.discoveryScan)
+	handle(http.MethodPost, "/api/discovery/streams", s.discoveryStreams)
+	handle(http.MethodPost, "/api/discovery/test", s.discoveryTest)
+	handle(http.MethodPost, "/api/cameras", s.addCamera)
+	handle(http.MethodDelete, "/api/cameras/:name", s.cam(s.removeCamera))
+	handle(http.MethodGet, "/api/status", s.status)
+	handle(http.MethodPost, "/api/alarm", s.setAlarm)
+	handle(http.MethodGet, "/api/cameras/:name/live.mjpg", s.cam(s.live))
+	handle(http.MethodGet, "/api/cameras/:name/snapshot.jpg", s.cam(s.snapshot))
+	handle(http.MethodPost, "/api/cameras/:name/snapshot", s.cam(s.saveSnapshot))
+	handle(http.MethodPost, "/api/cameras/:name/:flag", s.cam(s.setFlag))
+	handle(http.MethodGet, "/api/cameras/:name/recordings", s.cam(s.recordings))
+	handle(http.MethodGet, "/api/cameras/:name/events", s.cam(s.events))
+	handle(http.MethodGet, "/api/cameras/:name/snapshots", s.cam(s.snapshots))
+	handle(http.MethodGet, "/media/:name/:file", s.cam(s.media))
+	handle(http.MethodGet, "/media/:name/snapshots/:file", s.cam(s.media))
+	router.NoRoute(func(c *gin.Context) {
+		if strings.HasPrefix(c.Request.URL.Path, "/assets/") {
+			c.Header("Cache-Control", "public, max-age=31536000, immutable") // nomes com hash
+		}
+		static.ServeHTTP(c.Writer, c.Request)
+	})
+
+	return router
+}
+
+func ginHandler(h http.HandlerFunc) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		for _, param := range c.Params {
+			c.Request.SetPathValue(param.Key, param.Value)
+		}
+		h(c.Writer, c.Request)
+	}
 }
 
 func (s *server) cam(h func(http.ResponseWriter, *http.Request, *Camera)) http.HandlerFunc {

@@ -1,6 +1,6 @@
 // LiteNVR: gravador de câmeras leve, em um único binário.
-// Usa o FFmpeg só para copiar o vídeo (sem recodificar) e para gerar
-// quadros pequenos de análise. Sem dependências além da biblioteca padrão.
+// Usa Gin para HTTP, SQLite para persistência e FFmpeg para copiar vídeo
+// (sem recodificar) e gerar quadros pequenos de análise.
 package main
 
 import (
