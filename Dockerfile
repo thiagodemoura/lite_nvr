@@ -13,7 +13,7 @@ WORKDIR /src
 COPY backend/go.mod backend/go.sum* ./
 COPY backend/*.go backend/openapi.yaml ./
 COPY backend/web/docs.html ./web/
-COPY --from=web /src/web/dist ./web/dist
+COPY --from=web /src/backend/web/dist ./web/dist
 RUN go mod tidy && go mod download
 RUN CGO_ENABLED=1 go build -trimpath -tags "sqlite_omit_load_extension osusergo netgo" \
       -ldflags='-s -w -extldflags "-static"' -o /litenvr .

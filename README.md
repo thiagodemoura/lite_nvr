@@ -8,9 +8,11 @@ DVR virtual leve para câmeras IP (RTSP/ONVIF), feito em Go, com frontend React 
 - **Detecção de movimento** simples e barata (quadros 80×45 em cinza, 2 por segundo). Ignora mudanças bruscas de luz.
 - **Modo "só movimento":** grava continuamente e apaga depois os trechos sem movimento, mantendo uma margem antes e depois de cada evento.
 - **Home Assistant via MQTT discovery:** painel de alarme, câmera, switches, sensores e botão de foto.
+- **Integração nativa para Home Assistant:** `custom_components/litenvr` adiciona painel de alarme, câmeras, controles e sensores pela API HTTP.
 - **Descoberta de câmeras:** WS-Discovery ONVIF, varredura da porta 554, consulta ONVIF dos fluxos e teste com miniatura.
+- **Interface em português e inglês**, com seletor de idioma que salva a preferência.
 - **Backup e restauração** em JSON (com ou sem senhas) e cópia do banco `.db`.
-- **API REST** documentada em OpenAPI 3.0, com Swagger UI em `/docs`.
+- **API REST em Gin**, documentada em OpenAPI 3.0, com Swagger UI em `/docs`.
 - **Helm chart** com Mosquitto e **GitHub Action** publicando a imagem no `ghcr.io`.
 
 ## Telas
@@ -70,7 +72,7 @@ docker run -d --name litenvr -p 8080:8080 \
 Requisitos: Go 1.22+, um compilador C (o driver SQLite usa CGO), Node 20+ e FFmpeg.
 
 ```bash
-(cd frontend && npm ci && npm run build)   # gera web/dist, embutido no binário
+(cd frontend && npm ci && npm run build)   # gera backend/web/dist, embutido no binário
 cd backend
 go mod tidy && go build -o litenvr .
 ./litenvr -config ../config.json              # -record para câmeras novas já gravarem
@@ -99,6 +101,12 @@ Valores aceitam `${VARIAVEL}` para virem de variáveis de ambiente ou de Secrets
 **Senhas:** ficam no banco, separadas da URL, com o arquivo em permissão `600`. A API e a tela nunca devolvem a senha. O backup só a inclui se você marcar a opção.
 
 ## Home Assistant
+
+### Integração nativa LiteNVR
+
+Uma integração personalizada conecta ao LiteNVR pela API HTTP, sem imitar nem depender do protocolo Agent DVR. Para instalar, copie [`custom_components/litenvr`](./custom_components/litenvr) para a pasta `config/custom_components/litenvr` do Home Assistant, reinicie-o e adicione **LiteNVR** em **Configurações → Dispositivos e serviços → Adicionar integração**. Informe o endereço base, como `http://192.168.88.228:8080`, e as credenciais da interface LiteNVR; não acrescente `/api`.
+
+Ela cria painel de alarme, câmeras com snapshots e transmissão MJPEG, controles, sensores de estado e botão de foto. Veja [as instruções completas da integração](./custom_components/litenvr/README.md). O LiteNVR também oferece MQTT discovery; evite habilitar MQTT e a integração nativa ao mesmo tempo para não criar entidades duplicadas.
 
 1. Configure a integração **MQTT** apontando para o Mosquitto (o Helm mostra o endereço e como pegar a senha).
 2. Os dispositivos aparecem sozinhos:
@@ -157,54 +165,26 @@ O workflow `.github/workflows/release.yml`:
 
 - em PRs e na `main`: compila o frontend, roda `go vet`, `go test` e o build;
 - na `main`: publica `ghcr.io/<dono>/litenvr:main`;
-- numa tag `v*.*.*`: publica a imagem para amd64 e arm64 (`:0.2.0`, `:0.2`, `:latest`), o chart em `oci://ghcr.io/<dono>/charts/litenvr` e cria uma Release com o `.tgz`.
+- numa tag `v*.*.*`: publica a imagem para amd64 e arm64 (`:0.2.0`, `:0.2`, `:latest`).
 
 ```bash
 git tag v0.2.0 && git push origin v0.2.0
-helm install nvr oci://ghcr.io/SEU_USUARIO/charts/litenvr --version 0.2.0 -n cameras --create-namespace
 ```
 
-Pacotes novos no `ghcr.io` nascem privados. Para o cluster baixar sem credenciais, deixe-os públicos em GitHub > Packages > litenvr > Package settings, ou crie um `imagePullSecret`.
+O GitHub Actions apenas compila e publica a imagem do contêiner. Faça o deploy do chart Helm manualmente a partir deste repositório, por exemplo, no cluster Aries:
+
+```bash
+helm upgrade --install nvr ./charts/litenvr \
+  --namespace cameras --create-namespace \
+  -f deploy/values-aries.yaml \
+  --set image.repository=ghcr.io/thiagodemoura/litenvr \
+  --set image.tag=main \
+  --wait --timeout 5m --atomic
+```
+
+Substitua `main` pela tag desejada (por exemplo, `0.2.0`) ao instalar uma versão. Se o pacote no GHCR for privado, configure um `imagePullSecret` no cluster.
 
 Rode `go mod tidy` uma vez e faça commit do `go.sum`, para builds reproduzíveis.
-
-## Deploy automático no cluster (GitHub Actions + Tailscale)
-
-O workflow `.github/workflows/deploy.yml` roda sozinho depois de cada release de tag (ou à mão, em Actions > deploy). O runner do GitHub entra na sua tailnet, alcança a API do Kubernetes pela rota do subnet router (o cluster fica atrás do CGNAT) e roda `helm upgrade --install --atomic`. Se o pod não ficar pronto em 5 minutos, volta sozinho para a versão anterior. No fim, confere o `/healthz`.
-
-Configuração, uma vez só:
-
-1. **Conta restrita no cluster** (só o namespace `cameras`, sem acesso ao resto):
-   ```bash
-   export KUBECONFIG=~/.kube/config-aries
-   kubectl apply -f deploy/rbac.yaml
-   SERVER=https://IP-DA-API-NA-LAN:6443 ./deploy/make-kubeconfig.sh > kubeconfig-github.yaml
-   base64 -w0 kubeconfig-github.yaml    # vai para o segredo KUBECONFIG_B64
-   ```
-   Use o **IP da LAN** da API (a rota que o subnet router anuncia), não um nome que só resolve em casa. Depois apague `kubeconfig-github.yaml`.
-
-2. **Tailscale**:
-   - Na política de acesso, crie a tag e libere só a porta da API:
-     ```json
-     "tagOwners": { "tag:ci": ["autogroup:admin"] },
-     "grants": [ { "src": ["tag:ci"], "dst": ["IP-DA-API-NA-LAN"], "ip": ["tcp:6443"] } ]
-     ```
-   - Em Settings > OAuth clients, crie um cliente com permissão de escrita em **Auth Keys** e a tag `tag:ci`.
-   - Confirme que a rota `192.168.88.0/24` do subnet router está aprovada.
-
-3. **GitHub** > Settings > Environments > novo ambiente `aries`, com os segredos:
-
-   | Segredo | Conteúdo |
-   |---|---|
-   | `TS_OAUTH_CLIENT_ID` / `TS_OAUTH_SECRET` | Cliente OAuth do Tailscale |
-   | `KUBECONFIG_B64` | Saída do passo 1 |
-   | `GHCR_PULL_TOKEN` (opcional) | Token com `read:packages`, se a imagem for privada |
-
-   No mesmo ambiente, "Required reviewers" faz cada deploy esperar a sua aprovação.
-
-4. Ajuste `deploy/values-aries.yaml` (pasta das gravações no nó, `nodeSelector`, ingress). Ele não tem senhas.
-
-O runner entra na tailnet como nó efêmero e sai ao terminar. A conta `github-deployer` só mexe no namespace `cameras`.
 
 ## Desenvolvimento
 
