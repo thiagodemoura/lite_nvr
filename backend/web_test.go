@@ -106,7 +106,8 @@ func withBearer(token string) func(*http.Request) {
 }
 
 func goodSession(cfg *Config, email, method string) string {
-	return newSession([]byte(cfg.Auth.SessionKey), email, method, time.Now().Add(time.Hour))
+	key := newAuthenticator(cfg.Auth, nil).sessionKeyFor(method)
+	return newSession(key, email, method, time.Now().Add(time.Hour))
 }
 
 func TestBearerTokenAuthenticates(t *testing.T) {

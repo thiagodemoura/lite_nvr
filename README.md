@@ -125,7 +125,11 @@ No `config.json`:
 }
 ```
 
-`session_key` (mínimo 16 caracteres) assina o cookie de sessão, que vale 7 dias; trocar a chave desconecta todo mundo. No Helm, `auth.google.clientId` e `clientSecret` vão para o **Secret**; `auth.google.allowedEmails` e `redirectUrl` vão para o **ConfigMap**; a chave de sessão é gerada e preservada entre `helm upgrade`.
+`session_key` (mínimo 16 caracteres) assina o cookie de sessão, que vale 7 dias; trocar a chave desconecta todo mundo.
+
+**Tirar o acesso de alguém:** remova o e-mail de `allowedEmails` e faça o deploy. A lista é conferida a cada pedido, então a sessão dessa pessoa **e os tokens que ela criou** deixam de valer na hora. Pelo mesmo motivo, desligar o Google invalida os tokens criados por quem entrou com o Google (crie de novo entrando como administrador). Trocar a senha do administrador também encerra as sessões antigas dele; os tokens criados pelo administrador continuam valendo até serem revogados.
+
+**Se o bloco `google` estiver incompleto** (falta client id, secret, redirect, lista de e-mails ou a chave de sessão tem menos de 16 caracteres), o LiteNVR **não para**: registra um aviso no log, desliga só o Google e continua com o login do administrador. Se os pods do `existingSecret` não tiverem `SESSION_KEY` e `GOOGLE_*`, adicione essas chaves ao Secret. No Helm, `auth.google.clientId` e `clientSecret` vão para o **Secret**; `auth.google.allowedEmails` e `redirectUrl` vão para o **ConfigMap**; a chave de sessão é gerada e preservada entre `helm upgrade`.
 
 **Deploy com o arquivo `.env`:** crie na raiz (ele é ignorado pelo git) um `.env` com `PUBLIC_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_ALLOW_LIST` (e-mails separados por vírgula) e rode `IMAGE_TAG=sha-<commit> bash deploy/deploy.sh` (com `DRY_RUN=1` ele só confere o que seria aplicado). O script não coloca o secret na linha de comando, mas o Helm guarda os valores informados no Secret da própria release.
 

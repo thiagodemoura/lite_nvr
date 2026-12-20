@@ -141,14 +141,17 @@ func loadConfig(path string) (*Config, error) {
 		if g := c.Auth.Google; g != nil {
 			g.ClientID = os.ExpandEnv(g.ClientID)
 			g.ClientSecret = os.ExpandEnv(g.ClientSecret)
-			if g.ClientID == "" || g.ClientSecret == "" || g.RedirectURL == "" || len(g.AllowedEmails) == 0 {
-				return nil, errors.New("auth.google: client_id, client_secret, redirect_url e allowed_emails são obrigatórios (as variáveis estão definidas?)")
-			}
-			if len(c.Auth.SessionKey) < 16 {
-				return nil, errors.New("auth.google: session_key precisa ter pelo menos 16 caracteres")
+			// Google mal configurado desliga só o Google: o login do administrador nunca fica de fora.
+			switch {
+			case g.ClientID == "" || g.ClientSecret == "" || g.RedirectURL == "" || len(g.AllowedEmails) == 0:
+				log.Print("auth.google IGNORADO: client_id, client_secret, redirect_url e allowed_emails são obrigatórios (as variáveis estão definidas?); só o login do administrador está ativo")
+				c.Auth.Google = nil
+			case len(c.Auth.SessionKey) < 16:
+				log.Print("auth.google IGNORADO: session_key precisa ter pelo menos 16 caracteres; só o login do administrador está ativo")
+				c.Auth.Google = nil
 			}
 		}
-		if c.Auth.SessionKey == "" {
+		if len(c.Auth.SessionKey) < 16 {
 			raw := make([]byte, 32)
 			if _, err := rand.Read(raw); err != nil {
 				return nil, err

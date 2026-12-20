@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -48,6 +50,31 @@ func newAuthenticator(cfg *AuthConfig, store *Store) *authenticator {
 
 func (a *authenticator) googleEnabled() bool { return a.cfg != nil && a.cfg.Google != nil }
 
+// emailAllowed vale a cada pedido (não só no login): quem sai da lista, ou some com o Google, perde o acesso na hora.
+func (a *authenticator) emailAllowed(email string) bool {
+	return a.googleEnabled() && emailInList(a.cfg.Google.AllowedEmails, email)
+}
+
+func emailInList(list []string, email string) bool {
+	for _, e := range list {
+		if strings.EqualFold(strings.TrimSpace(e), strings.TrimSpace(email)) {
+			return true
+		}
+	}
+	return false
+}
+
+// sessionKeyFor: sessões do administrador são assinadas com uma chave que inclui a senha atual,
+// então trocar a senha derruba as sessões antigas. As do Google usam a chave base.
+func (a *authenticator) sessionKeyFor(method string) []byte {
+	if method != "admin" || a.cfg == nil {
+		return a.key
+	}
+	mac := hmac.New(sha256.New, a.key)
+	mac.Write([]byte("admin|" + a.cfg.Password))
+	return mac.Sum(nil)
+}
+
 // Authenticate tenta, nesta ordem: token (Bearer), cookie de sessão, Basic.
 // viaCookie diz se a sessão veio do cookie (o navegador o envia sozinho, então exige mais cuidado com CSRF).
 func (a *authenticator) Authenticate(r *http.Request) (p principal, viaCookie bool, ok bool) {
@@ -55,17 +82,18 @@ func (a *authenticator) Authenticate(r *http.Request) (p principal, viaCookie bo
 		return principal{Method: "none"}, false, true
 	}
 	if token, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); found && a.store != nil {
-		if _, ok := a.store.LookupToken(strings.TrimSpace(token), a.now()); ok {
+		// um token vale enquanto quem o criou ainda tem acesso: o administrador, ou um e-mail que continua na lista
+		if rec, ok := a.store.LookupToken(strings.TrimSpace(token), a.now()); ok &&
+			(rec.CreatedBy == "admin" || a.emailAllowed(rec.CreatedBy)) {
 			return principal{Method: "token"}, false, true
 		}
 	}
 	if c, err := r.Cookie(sessionCookie); err == nil {
-		if claims, ok := readSession(a.key, c.Value, a.now()); ok {
-			p := principal{Method: claims.Method, Session: true}
-			if claims.Method == "google" {
-				p.Email = claims.Sub
-			}
-			return p, true, true
+		if claims, ok := readSession(a.key, c.Value, a.now()); ok && claims.Method == "google" && a.emailAllowed(claims.Sub) {
+			return principal{Method: "google", Email: claims.Sub, Session: true}, true, true
+		}
+		if claims, ok := readSession(a.sessionKeyFor("admin"), c.Value, a.now()); ok && claims.Method == "admin" {
+			return principal{Method: "admin", Session: true}, true, true
 		}
 	}
 	if u, pw, ok := r.BasicAuth(); ok &&
@@ -83,7 +111,7 @@ func isHTTPS(r *http.Request) bool {
 func (a *authenticator) setSessionCookie(w http.ResponseWriter, r *http.Request, sub, method string) {
 	exp := a.now().Add(sessionTTL)
 	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: newSession(a.key, sub, method, exp), Path: "/",
+		Name: sessionCookie, Value: newSession(a.sessionKeyFor(method), sub, method, exp), Path: "/",
 		Expires: exp, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r),
 	})
 }

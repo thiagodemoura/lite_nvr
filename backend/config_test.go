@@ -34,7 +34,7 @@ func TestLoadConfigExpandsGoogleSecrets(t *testing.T) {
 	}
 }
 
-func TestLoadConfigRejectsIncompleteGoogle(t *testing.T) {
+func TestLoadConfigDisablesBrokenGoogle(t *testing.T) {
 	t.Setenv("GOOGLE_CLIENT_ID", "the-id")
 	t.Setenv("GOOGLE_CLIENT_SECRET", "the-secret")
 	longKey := `"session_key":"0123456789abcdef0123"`
@@ -48,9 +48,15 @@ func TestLoadConfigRejectsIncompleteGoogle(t *testing.T) {
 	}
 	for name, auth := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := loadConfig(writeConfig(t, `{"auth":{"user":"admin","password":"pw",`+auth+`}}`))
-			if err == nil {
-				t.Fatal("incomplete google config was accepted")
+			cfg, err := loadConfig(writeConfig(t, `{"auth":{"user":"admin","password":"pw",`+auth+`}}`))
+			if err != nil {
+				t.Fatalf("a broken google block must not stop startup: %v", err)
+			}
+			if cfg.Auth == nil || cfg.Auth.Google != nil || cfg.Auth.User != "admin" || cfg.Auth.Password != "pw" {
+				t.Fatalf("google not switched off with admin kept: %+v", cfg.Auth)
+			}
+			if len(cfg.Auth.SessionKey) < 16 {
+				t.Fatalf("no usable session key: %q", cfg.Auth.SessionKey)
 			}
 		})
 	}

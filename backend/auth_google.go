@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/json"
+	"fmt"
+	"html"
 	"log"
 	"net/http"
 	"strings"
@@ -59,14 +61,7 @@ func (g *googleAuth) oauth(p *oidc.Provider) *oauth2.Config {
 	}
 }
 
-func (g *googleAuth) allowed(email string) bool {
-	for _, a := range g.cfg.AllowedEmails {
-		if strings.EqualFold(strings.TrimSpace(a), email) {
-			return true
-		}
-	}
-	return false
-}
+func (g *googleAuth) allowed(email string) bool { return emailInList(g.cfg.AllowedEmails, email) }
 
 type oauthState struct {
 	State    string `json:"state"`
@@ -85,7 +80,7 @@ func (s *server) googleLogin(w http.ResponseWriter, r *http.Request) {
 	prov, err := s.google.provider(r.Context())
 	if err != nil {
 		log.Printf("google: descoberta do provedor falhou: %v", err)
-		httpError(w, http.StatusBadGateway, "não foi possível falar com o Google agora; entre com usuário e senha")
+		googleUnavailable(w)
 		return
 	}
 	st := oauthState{State: randomString(), Nonce: randomString(), Verifier: oauth2.GenerateVerifier(), Exp: time.Now().Add(oauthTTL).Unix()}
@@ -104,24 +99,24 @@ func (s *server) googleCallback(w http.ResponseWriter, r *http.Request) {
 	var st oauthState
 	c, err := r.Cookie(oauthCookieName)
 	if err != nil {
-		httpError(w, http.StatusBadRequest, "pedido de login inválido ou vencido; tente de novo")
+		browserPage(w, http.StatusBadRequest, "Pedido de login inválido", "O pedido de login venceu ou não é válido. Volte e tente de novo.")
 		return
 	}
 	payload, ok := verifyValue(s.auth.key, c.Value)
 	if !ok || json.Unmarshal(payload, &st) != nil || time.Now().Unix() >= st.Exp ||
 		subtle.ConstantTimeCompare([]byte(st.State), []byte(r.URL.Query().Get("state"))) != 1 || st.State == "" {
-		httpError(w, http.StatusBadRequest, "pedido de login inválido ou vencido; tente de novo")
+		browserPage(w, http.StatusBadRequest, "Pedido de login inválido", "O pedido de login venceu ou não é válido. Volte e tente de novo.")
 		return
 	}
 	if e := r.URL.Query().Get("error"); e != "" {
 		log.Printf("google: login recusado pelo provedor: %s", e)
-		deny(w)
+		browserPage(w, http.StatusForbidden, "Login cancelado", "O login com o Google foi cancelado ou recusado. Volte e tente de novo.")
 		return
 	}
 	prov, err := s.google.provider(r.Context())
 	if err != nil {
 		log.Printf("google: descoberta do provedor falhou: %v", err)
-		httpError(w, http.StatusBadGateway, "não foi possível falar com o Google agora; entre com usuário e senha")
+		googleUnavailable(w)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
@@ -130,13 +125,18 @@ func (s *server) googleCallback(w http.ResponseWriter, r *http.Request) {
 	tok, err := cfg.Exchange(ctx, r.URL.Query().Get("code"), oauth2.VerifierOption(st.Verifier))
 	if err != nil {
 		log.Printf("google: troca do código falhou: %v", err)
-		deny(w)
+		googleUnavailable(w)
 		return
 	}
 	raw, _ := tok.Extra("id_token").(string)
 	idt, err := prov.Verifier(&oidc.Config{ClientID: cfg.ClientID}).Verify(ctx, raw)
-	if err != nil || subtle.ConstantTimeCompare([]byte(idt.Nonce), []byte(st.Nonce)) != 1 {
-		log.Printf("google: ID token inválido: %v", err)
+	if err != nil {
+		log.Printf("google: ID token não verificado: %v", err)
+		googleUnavailable(w)
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(idt.Nonce), []byte(st.Nonce)) != 1 {
+		log.Print("google: nonce do ID token não confere")
 		deny(w)
 		return
 	}
@@ -153,9 +153,21 @@ func (s *server) googleCallback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 
-func deny(w http.ResponseWriter) {
+// browserPage responde com uma página (não JSON): estes endereços são abertos pelo navegador, por link.
+func browserPage(w http.ResponseWriter, code int, title, msg string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusForbidden)
-	w.Write([]byte(`<!doctype html><meta charset="utf-8"><title>LiteNVR</title><body style="font-family:system-ui;margin:3rem">` +
-		`<h2>Acesso não autorizado</h2><p>Esta conta do Google não está na lista de acesso do LiteNVR.</p><p><a href="/">Voltar</a></p>`))
+	w.WriteHeader(code)
+	fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>LiteNVR</title><body style="font-family:system-ui;margin:3rem">`+
+		`<h2>%s</h2><p>%s</p><p><a href="/">Voltar</a></p>`, html.EscapeString(title), html.EscapeString(msg))
+}
+
+// deny: o Google respondeu, mas esta conta não entra (e-mail fora da lista, não verificado ou nonce errado).
+func deny(w http.ResponseWriter) {
+	browserPage(w, http.StatusForbidden, "Acesso não autorizado", "Esta conta do Google não está na lista de acesso do LiteNVR.")
+}
+
+// googleUnavailable: falha do lado do Google ou da configuração, nunca "conta fora da lista".
+func googleUnavailable(w http.ResponseWriter) {
+	browserPage(w, http.StatusBadGateway, "Não foi possível entrar com o Google",
+		"Não foi possível falar com o Google agora. Volte e entre com usuário e senha, ou tente de novo mais tarde.")
 }
