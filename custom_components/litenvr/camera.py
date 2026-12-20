@@ -50,7 +50,7 @@ class LiteNVRCamera(Camera, CoordinatorEntity[LiteNVRCoordinator]):
             name=camera.get("title", camera_name),
             manufacturer="LiteNVR",
             model="IP camera",
-            via_device=(DOMAIN, entry_id),
+            via_device_id=coordinator.nvr_device_id,
         )
 
     @property

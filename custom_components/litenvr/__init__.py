@@ -5,6 +5,7 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 
 from .api import LiteNVRApi
 from .const import CONF_BASE_URL, CONF_TOKEN, DOMAIN
@@ -30,6 +31,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     coordinator = LiteNVRCoordinator(hass, api)
     await coordinator.async_config_entry_first_refresh()
+    # O dispositivo do servidor precisa existir antes das câmeras: elas apontam para o id dele.
+    nvr = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.entry_id)},
+        name="LiteNVR",
+        manufacturer="LiteNVR",
+        model="Network video recorder",
+    )
+    coordinator.nvr_device_id = nvr.id
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
