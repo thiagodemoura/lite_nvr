@@ -12,7 +12,7 @@ This is a Home Assistant custom integration, not a Helm release or a component i
    - **Home Assistant Container:** copy it into the host directory mounted as `/config`, under `custom_components/litenvr`. For example, if the bind mount is `C:\ha\config:/config`, use `C:\ha\config\custom_components\litenvr`.
 3. Restart Home Assistant.
 4. In Home Assistant, go to **Settings → Devices & services → Add integration**, search for **LiteNVR**, and enter the server URL and credentials.
-5. Use the LiteNVR base address, for example `http://192.168.88.228:8080`. Do not add `/api`. This URL must be reachable from the Home Assistant host/container, not only from your browser.
+5. Use the LiteNVR base address, not an address that points to the Home Assistant ingress. For this Kubernetes setup, use `http://nvr-litenvr.cameras.svc.cluster.local:8080` from Home Assistant; from outside the cluster, use `http://nvr.aries.lan.net`. Do not add `/api`.
 
 The Home Assistant host must be able to reach LiteNVR. When HTTP Basic authentication is enabled in LiteNVR, enter its web-interface username and password. Leave both credentials blank when LiteNVR authentication is disabled.
 
@@ -55,7 +55,7 @@ kubectl rollout status deployment/<home-assistant-deployment> -n $namespace
 
 Use `statefulset/<name>` instead if Home Assistant runs under a StatefulSet. A direct pod copy is a convenient initial install, not a declarative upgrade process.
 
-After Home Assistant is ready, add **LiteNVR** from **Settings → Devices & services → Add integration**. Use an address reachable from the Home Assistant pod. For the LiteNVR Helm release named `nvr` in namespace `cameras`, the in-cluster address is `http://nvr.cameras.svc.cluster.local:8080`. `hassit.aries.lan.net` is the Home Assistant UI address, not the LiteNVR API address. Enter LiteNVR's HTTP Basic credentials if enabled.
+After Home Assistant is ready, add **LiteNVR** from **Settings → Devices & services → Add integration**. Use an address reachable from the Home Assistant pod. For the LiteNVR Helm release named `nvr` in namespace `cameras`, the in-cluster Service is `nvr-litenvr`, so the address is `http://nvr-litenvr.cameras.svc.cluster.local:8080`. `hassit.aries.lan.net` is the Home Assistant UI address, not the LiteNVR API address. Enter LiteNVR's HTTP Basic credentials if enabled.
 
 The integration creates a LiteNVR alarm panel and, for each camera, a camera entity with snapshots and a proxied live MJPEG stream, control switches, motion/recording/online sensors, and a snapshot button. Camera status is refreshed every 10 seconds.
 

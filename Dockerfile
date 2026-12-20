@@ -1,5 +1,5 @@
 # 1) Frontend React -> web/dist
-FROM node:22-alpine AS web
+FROM node:24-alpine AS web
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund

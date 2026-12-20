@@ -104,7 +104,7 @@ Valores aceitam `${VARIAVEL}` para virem de variáveis de ambiente ou de Secrets
 
 ### Integração nativa LiteNVR
 
-Uma integração personalizada conecta ao LiteNVR pela API HTTP, sem imitar nem depender do protocolo Agent DVR. Para instalar, copie [`custom_components/litenvr`](./custom_components/litenvr) para a pasta `config/custom_components/litenvr` do Home Assistant, reinicie-o e adicione **LiteNVR** em **Configurações → Dispositivos e serviços → Adicionar integração**. Informe o endereço base, como `http://192.168.88.228:8080`, e as credenciais da interface LiteNVR; não acrescente `/api`.
+Uma integração personalizada conecta ao LiteNVR pela API HTTP, sem imitar nem depender do protocolo Agent DVR. Para instalar, copie [`custom_components/litenvr`](./custom_components/litenvr) para a pasta `config/custom_components/litenvr` do Home Assistant, reinicie-o e adicione **LiteNVR** em **Configurações → Dispositivos e serviços → Adicionar integração**. Em Kubernetes, use o endereço interno `http://nvr-litenvr.cameras.svc.cluster.local:8080`; fora do cluster, use `http://nvr.aries.lan.net`. Informe também as credenciais da interface LiteNVR; não acrescente `/api`.
 
 Ela cria painel de alarme, câmeras com snapshots e transmissão MJPEG, controles, sensores de estado e botão de foto. Veja [as instruções completas da integração](./custom_components/litenvr/README.md). O LiteNVR também oferece MQTT discovery; evite habilitar MQTT e a integração nativa ao mesmo tempo para não criar entidades duplicadas.
 
