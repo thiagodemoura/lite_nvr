@@ -25,7 +25,7 @@ export function Tokens() {
   }
 
   const revoke = async (tk: TokenInfo) => {
-    if (!confirm(t('Revogar o token "{name}"? Quem usa esse token perde o acesso.', { name: tk.name }))) return
+    if (!confirm(t('tokens.revokeTokenNameAnythingUsing', { name: tk.name }))) return
     try { await api.deleteToken(tk.id); load() } catch (err) { setError((err as Error).message) }
   }
 
@@ -38,25 +38,25 @@ export function Tokens() {
 
   return (
     <section className="card">
-      <h2>{t('Tokens de acesso')}</h2>
-      <p className="muted">{t('Para integrações, como o Home Assistant. Têm o mesmo acesso do administrador e podem ser revogados a qualquer momento.')}</p>
+      <h2>{t('tokens.accessTokens')}</h2>
+      <p className="muted">{t('tokens.forIntegrationsSuchAsHome')}</p>
       {created && (
         <div className="msg info">
-          <div>{t('Copie o token agora: ele não será mostrado de novo.')}</div>
+          <div>{t('tokens.copyTheTokenNowIt')}</div>
           <p><code style={{ wordBreak: 'break-all' }}>{created}</code></p>
-          <button type="button" onClick={copy}>{copied ? t('Copiado') : t('Copiar')}</button>{' '}
-          <button type="button" onClick={() => setCreated(null)}>{t('Fechar')}</button>
+          <button type="button" onClick={copy}>{copied ? t('tokens.copied') : t('tokens.copy')}</button>{' '}
+          <button type="button" onClick={() => setCreated(null)}>{t('tokens.close')}</button>
         </div>
       )}
       <form className="row" onSubmit={create}>
-        <label className="f">{t('Nome')}<input value={name} maxLength={64} onChange={e => setName(e.target.value)} placeholder="home-assistant" /></label>
-        <label className="f">{t('Validade (dias, opcional)')}<input type="number" min={1} max={3650} value={days} onChange={e => setDays(e.target.value)} /></label>
-        <button className="primary" disabled={!name.trim()}>{t('Criar token')}</button>
+        <label className="f">{t('tokens.name')}<input value={name} maxLength={64} onChange={e => setName(e.target.value)} placeholder="home-assistant" /></label>
+        <label className="f">{t('tokens.expiresInDaysOptional')}<input type="number" min={1} max={3650} value={days} onChange={e => setDays(e.target.value)} /></label>
+        <button className="primary" disabled={!name.trim()}>{t('tokens.createToken')}</button>
       </form>
       {error && <div className="msg bad">{error}</div>}
-      {list === null ? <span className="spin" /> : list.length === 0 ? <p className="muted">{t('Nenhum token criado.')}</p> : (
+      {list === null ? <span className="spin" /> : list.length === 0 ? <p className="muted">{t('tokens.noTokensYet')}</p> : (
         <table>
-          <thead><tr><th>{t('Nome')}</th><th>{t('Início')}</th><th>{t('Criado em')}</th><th>{t('Último uso')}</th><th>{t('Expira em')}</th><th /></tr></thead>
+          <thead><tr><th>{t('tokens.name')}</th><th>{t('tokens.startsWith')}</th><th>{t('tokens.created')}</th><th>{t('tokens.lastUsed')}</th><th>{t('tokens.expires')}</th><th /></tr></thead>
           <tbody>
             {list.map(tk => (
               <tr key={tk.id}>
@@ -65,7 +65,7 @@ export function Tokens() {
                 <td>{fmt(tk.created_at)}</td>
                 <td>{fmt(tk.last_used_at)}</td>
                 <td>{fmt(tk.expires_at)}</td>
-                <td><button onClick={() => revoke(tk)}>{t('Revogar')}</button></td>
+                <td><button onClick={() => revoke(tk)}>{t('tokens.revoke')}</button></td>
               </tr>
             ))}
           </tbody>

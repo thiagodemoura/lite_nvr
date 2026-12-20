@@ -7,7 +7,7 @@ import { DiscoverPage } from './pages/Discover'
 import { ManagePage } from './pages/Manage'
 import { EditPage } from './pages/Edit'
 import { BackupPage } from './pages/Backup'
-import { useI18n } from './i18n'
+import { useI18n, type TKey } from './i18n'
 import { useLiveStore } from './store'
 
 // Rotas por hash (#/descobrir), para funcionar em qualquer caminho sem
@@ -62,36 +62,36 @@ function Main({ me, onLogout }: { me: AuthMe; onLogout: () => void }) {
       <header className="top">
         <span className="brand"><img src="./icon.svg" alt="" width="24" height="24" />LiteNVR</span>
         <nav className="nav">
-          {link('', t('Câmeras'), ['', 'camera'])}
-          {link('descobrir', t('Procurar'), ['descobrir'])}
-          {link('gerenciar', t('Gerenciar'), ['gerenciar'])}
-          {link('backup', t('Backup e sistema'), ['backup'])}
+          {link('', t('app.cameras'), ['', 'camera'])}
+          {link('descobrir', t('common.discover'), ['descobrir'])}
+          {link('gerenciar', t('app.manage'), ['gerenciar'])}
+          {link('backup', t('common.backupSystem'), ['backup'])}
           <a href="docs" target="_blank" rel="noreferrer">API ↗</a>
         </nav>
         <div className="alarm">
           <label className="language">
-            <span className="sr-only">{t('Idioma')}</span>
-            <select aria-label={t('Idioma')} value={language} onChange={e => setLanguage(e.target.value === 'en' ? 'en' : 'pt')}>
+            <span className="sr-only">{t('app.language')}</span>
+            <select aria-label={t('app.language')} value={language} onChange={e => setLanguage(e.target.value === 'en' ? 'en' : 'pt')}>
               <option value="pt">Português</option>
               <option value="en">English</option>
             </select>
           </label>
-          <span className="muted">{t('Alarme')}</span>
+          <span className="muted">{t('app.alarm')}</span>
           <span className={'pill ' + (live.alarm ?? '')}>{live.alarm ? t({
-            disarmed: 'Desarmado', armed_away: 'Armado (fora)', armed_home: 'Armado (em casa)', triggered: 'DISPARADO',
-          }[live.alarm]) : '…'}</span>
-          <button onClick={() => api.alarm('ARM_AWAY').then(live.refresh)}>{t('Armar (fora)')}</button>
-          <button onClick={() => api.alarm('ARM_HOME').then(live.refresh)}>{t('Armar (em casa)')}</button>
-          <button onClick={() => api.alarm('DISARM').then(live.refresh)}>{t('Desarmar')}</button>
+            disarmed: 'app.disarmed', armed_away: 'app.armedAway', armed_home: 'app.armedHome', triggered: 'app.triggered',
+          }[live.alarm] as TKey) : '…'}</span>
+          <button onClick={() => api.alarm('ARM_AWAY').then(live.refresh)}>{t('app.armAway')}</button>
+          <button onClick={() => api.alarm('ARM_HOME').then(live.refresh)}>{t('app.armHome')}</button>
+          <button onClick={() => api.alarm('DISARM').then(live.refresh)}>{t('app.disarm')}</button>
           {me.session === 'true' && (
             <>
-              <span className="muted">{me.email || t('Administrador')}</span>
-              <button onClick={onLogout}>{t('Sair')}</button>
+              <span className="muted">{me.email || t('app.administrator')}</span>
+              <button onClick={onLogout}>{t('app.signOut')}</button>
             </>
           )}
         </div>
       </header>
-      {live.offline && <div className="page"><div className="msg bad">{t('Sem conexão com o LiteNVR. Tentando de novo…')}</div></div>}
+      {live.offline && <div className="page"><div className="msg bad">{t('app.litenvrIsOfflineRetrying')}</div></div>}
       {page}
     </>
   )
