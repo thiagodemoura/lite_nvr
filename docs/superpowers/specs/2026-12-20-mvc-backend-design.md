@@ -1,50 +1,52 @@
-# Backend em MVC — design
+# Backend as MVC: design
 
-**Status:** aguardando aprovação. **Ordem:** vem antes dos requisitos de gravação (formatos, modos, agenda).
+**Status:** approved by the owner ("implement mvc"). **Order:** comes before the recording requirements (formats, modes, schedule).
 
-## Por quê
-O backend é um único pacote `main` com ~5 mil linhas. `web.go` mistura rotas, middleware de autenticação,
-handlers e formatação de resposta. Os próximos requisitos (formatos de gravação, gravar por detecção/alerta/
-demanda/agenda) vão tocar a câmera, o armazenamento e a API ao mesmo tempo; precisam de lugares claros para
-entrar. O dono pediu: **um controller por prefixo de rota** (`/api/cameras` → `CameraController`,
-`/api/backup` → `BackupController`, `/api/restore` → `RestoreController`, e assim por diante).
+## Why
+The backend is one `main` package of about 5k lines. `web.go` mixes routes, the authentication middleware, handlers and
+response formatting. The next requirements (recording formats, record on detection/alert/demand/schedule) touch the camera,
+storage and the API at the same time and need clear places to land. The owner asked for **one controller per route prefix**
+(`/api/cameras` → `CameraController`, `/api/backup` → `BackupController`, `/api/restore` → `RestoreController`, and so on).
 
-## Metas / fora de escopo
-- Mesma API, mesmas respostas, mesmo comportamento. Binário único, mesmo `Dockerfile`/chart/CI (ajustes mínimos).
-- Todos os testes atuais continuam verdes (movidos junto com o código que testam).
-- **Fora de escopo:** qualquer funcionalidade nova; mudar rotas, JSON ou o esquema do SQLite.
+## Goals / non-goals
+- Same API, same responses, same behavior. Single binary, same `Dockerfile`/chart/CI (minimal adjustments).
+- All existing tests stay green (moved together with the code they test).
+- **Out of scope:** any new feature; changing routes, JSON or the SQLite schema.
 
-## Abordagens consideradas
-1. **Só renomear arquivos no pacote `main`** (`controller_camera.go`…). Barato e sem risco, mas é MVC só de nome:
-   nada impede um controller de mexer no banco. Descartada.
-2. **Subpacotes por papel (recomendada).** `models`, `services`, `controllers`, `views`, `router`; o `main` só liga as peças.
-   Fronteiras reais, ao custo de exportar nomes e mover testes.
-3. **Um pacote por recurso** (`camera/`, `alarm/`…, cada um com seu M, V e C). Bom para times grandes; para ~5 mil
-   linhas gera pacotes minúsculos e ciclos de importação entre câmera, alarme e MQTT. Descartada.
+## Approaches considered
+1. **Only rename files inside `main`** (`controller_camera.go`…). Cheap and safe, but MVC in name only: nothing stops a
+   controller from touching the database. Rejected.
+2. **Sub-packages by role (chosen).** `models`, `config`, `services`, `controllers`, `views`, `router`; `main` only wires them.
+   Real boundaries, at the cost of exporting names and moving tests.
+3. **One package per resource** (`camera/`, `alarm/`…, each with its own M, V and C). Fine for large teams; for ~5k lines it
+   yields tiny packages and import cycles between camera, alarm and MQTT. Rejected.
 
-## Estrutura (abordagem 2)
+## Structure
 ```
 backend/
-  main.go                  lê config, cria as peças e sobe o servidor (sem lógica)
-  web/                     embed do frontend e docs (continua aqui por causa do go:embed)
+  main.go                  embeds the web assets, loads config, wires the pieces, starts the server (no logic)
+  web/                     frontend build and docs page (stay here because of go:embed)
+  openapi.yaml             embedded by main
   internal/
-    config/                Config, loadConfig, flags
-    models/                CameraRecord, Segment, Event, TokenRecord, Store (SQLite)
-    services/              Camera (FFmpeg/gravação/movimento), Registry, Alarm, MQTT, Discovery,
-                           Storage (retenção), Auth (sessões, tokens, Google)
-    controllers/           um por recurso, ver abaixo
-    views/                 JSON de resposta (CameraView, Info…), erros, entrega do SPA/docs/OpenAPI
-    router/                rotas + middleware (autenticação, Content-Type JSON)
+    models/                plain types (CameraConfig, CameraRecord, Event, Segment, TokenRecord, Backup,
+                           CameraStatus) and the SQLite Store
+    config/                Config and its parts, Load
+    services/              Camera (FFmpeg, recording, motion), Registry, Alarm, MQTT/HA, Discovery,
+                           retention cleaner, authentication (sessions, tokens, Google)
+    views/                 response writing (JSON, errors, browser pages) and CameraView
+    controllers/           one controller per route prefix, see below
+    router/                routes and middleware (authentication, JSON content type)
 ```
-Regra de dependência: `controllers → services → models`; `views` só formata; `models` não importa ninguém.
-Controllers não falam com o banco nem com o FFmpeg diretamente.
+Dependency rule: `controllers → services → models`; `config → models`; `views → models`; `router → controllers`.
+`models` imports nobody inside the module. Controllers never talk to the database or FFmpeg directly.
+`version` and `commit` stay in `main` (the build sets `-X main.commit`) and are passed to the `InfoController`.
 
-## Controllers (um por prefixo de rota)
-Regra decidida pelo dono: **o controller é definido pelo primeiro segmento da rota** (depois de `/api`). Tudo que começa
-com `/api/cameras` fica no `CameraController`, `/api/backup` no `BackupController`, `/api/restore` no `RestoreController`.
-Não há controllers extras para subtemas (gravações, ao vivo): são ações do `CameraController`.
+## Controllers (one per route prefix)
+The owner's rule: **the controller is chosen by the first path segment** (after `/api`). Everything under `/api/cameras`
+is in `CameraController`, `/api/backup` in `BackupController`, `/api/restore` in `RestoreController`. There are no extra
+controllers for sub-topics (recordings, live view): they are actions of `CameraController`.
 
-| Prefixo | Controller | Ações (método = verbo) |
+| Prefix | Controller | Actions (method = verb) |
 |---|---|---|
 | `/api/cameras` | `CameraController` | `List`, `Create`, `Config`, `Update`, `Delete`, `SetFlag`, `Live`, `Snapshot`, `SaveSnapshot`, `Recordings`, `Events`, `Snapshots` |
 | `/media` | `MediaController` | `Serve` (`/media/:name/:file`, `/media/:name/snapshots/:file`) |
@@ -58,22 +60,26 @@ Não há controllers extras para subtemas (gravações, ao vivo): são ações d
 | `/api/tokens` | `TokenController` | `List`, `Create`, `Delete` |
 | `/auth`, `/login/oauth2`, `/api/auth` | `AuthController` | `Methods`, `Me`, `AdminLogin`, `Logout`, `GoogleLogin`, `GoogleCallback` |
 
-Os nomes das ações são verbos (`List`, `Create`, `Update`, `Delete`...), um método por rota; os arquivos seguem
-`controllers/camera.go`, `controllers/backup.go` etc. O `CameraController` fica grande por regra; se necessário
-divide-se em vários arquivos do mesmo controller (`camera_stream.go`, `camera_recordings.go`), sem criar outro tipo.
+Action names are verbs, one method per route; files are `controllers/camera.go`, `controllers/backup.go` and so on.
+`CameraController` is large by rule; if needed it is split across files of the same controller, never into another type.
 
-## Como migrar sem quebrar
-Em etapas, cada uma compila e passa `go test ./...` antes da seguinte; commits pequenos numa só branch/PR:
-1. `models` (registros + `Store`), 2. `config`, 3. `services` (câmera, registro, alarme, MQTT, descoberta, retenção, autenticação),
-4. `views` (formatação), 5. `controllers` + `router`, 6. `main.go` fino; ajustar `Dockerfile` (`COPY backend/ ./`) e o caminho de teste do CI.
-Verificação final: suíte completa, `go vet`, `gofmt`, comparar `openapi.yaml` com as rotas registradas, o binário sobe e o fluxo curl
-(login admin, token, Bearer, revogar) responde igual ao de antes.
+## How to migrate without breaking anything
+Stages in one branch/PR, each compiling and passing `go test ./...` before the next. The plain types come first because
+`CameraRecord` embeds `CameraConfig`, `Config` holds cameras, `Registry.Restore` takes `Backup`:
+0. Safety net: a route-table test in `main` (frozen method+path list, compared with `openapi.yaml`).
+1. `models` (plain types + `Store` + token storage), 2. `config`, 3. `services` (camera, registry, alarm, MQTT, discovery,
+retention, authentication), 4. `views`, 5. `controllers` + `router`, 6. thin `main.go`; `Dockerfile` copies `backend/`.
 
-## Riscos
-- Ao exportar nomes e mover testes, é fácil trocar sem querer o escopo de um nome; a suíte de auth/tokens/rotas existente é a rede de segurança.
-- `go:embed` precisa ficar num pacote acima de `web/`; por isso o embed continua em `backend/`.
-- O PR será grande (muitos arquivos movidos). Os commits por etapa permitem revisar uma por vez.
+Behavior kept byte-identical: `writeJSON`/`httpError` (moved as they are, no `c.JSON`), Portuguese error and log text,
+the conditional Google routes, `-X main.commit`, the `go:embed` directives in `main`.
+Final verification: full suite, `go vet`, `gofmt`, route table vs `openapi.yaml`, the binary starts and the curl flow
+(admin login, token, Bearer, revoke) answers as before.
 
-## Decisões minhas (podem ser trocadas)
-- Nomes de pacote em inglês; mensagens ao usuário continuam em português como hoje.
-- `internal/` para impedir uso externo; nomes dos controllers acima, um por prefixo de rota; o `CameraController` concentra tudo sob `/api/cameras`, como pedido.
+## Risks
+- Exporting names and moving tests can silently change what a name refers to; the existing auth/tokens/routes suite is the net.
+- `go:embed` must live in a package above `web/`; that is why the embeds stay in `backend/`.
+- The PR will be large (many moved files). Per-stage commits let a reviewer go one stage at a time.
+
+## My calls (can be changed)
+- Package names in English; user-facing messages stay in Portuguese as today.
+- `internal/` blocks outside use; one controller per route prefix as listed; `CameraController` holds everything under `/api/cameras`, as asked.
