@@ -805,7 +805,7 @@ components:
       properties:
         start: { type: string, format: date-time }
         end: { type: string, format: date-time }
-        kind: { type: string, enum: [motion, sem_analise] }
+        kind: { type: string, enum: [motion, no_analysis] }
         peak: { type: number, description: "Largest % of the image in motion" }
     FoundDevice:
       type: object
@@ -821,7 +821,7 @@ components:
       properties:
         label: { type: string }
         url: { type: string }
-        source: { type: string, enum: [onvif, modelo] }
+        source: { type: string, enum: [onvif, model] }
         width: { type: integer }
         height: { type: integer }
         codec: { type: string }

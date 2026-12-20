@@ -69,7 +69,7 @@ type Camera struct {
 type Event struct {
 	Start time.Time `json:"start"`
 	End   time.Time `json:"end"`
-	Kind  string    `json:"kind"` // motion | sem_analise
+	Kind  string    `json:"kind"` // EventMotion | EventNoAnalysis
 	Peak  float64   `json:"peak,omitempty"`
 }
 
@@ -509,7 +509,7 @@ func (c *Camera) onRatio(r float64, lighting bool) {
 func (c *Camera) closeMotionLocked(now time.Time) Event {
 	c.motion = false
 	c.hits = 0
-	return Event{Start: c.motionStart, End: now, Kind: "motion", Peak: float64(int(c.motionPeak*10)) / 10}
+	return Event{Start: c.motionStart, End: now, Kind: EventMotion, Peak: float64(int(c.motionPeak*10)) / 10}
 }
 
 func (c *Camera) finishMotion(ev Event) {
@@ -545,7 +545,7 @@ func (c *Camera) endBlind() {
 	c.blindSince = time.Time{}
 	c.mu.Unlock()
 	if !since.IsZero() && time.Since(since) > 15*time.Second {
-		c.appendEvent(Event{Start: since, End: time.Now(), Kind: "sem_analise"})
+		c.appendEvent(Event{Start: since, End: time.Now(), Kind: EventNoAnalysis})
 	}
 }
 
@@ -676,6 +676,14 @@ func (c *Camera) appendEvent(e Event) {
 	f.Write(append(b, '\n'))
 }
 
+// Event kinds. Event files written by older versions may still hold the
+// Portuguese name of EventNoAnalysis; Events normalizes it on read.
+const (
+	EventMotion           = "motion"
+	EventNoAnalysis       = "no_analysis"
+	legacyEventNoAnalysis = "sem_analise"
+)
+
 // Events returns the events that overlap [from, to], including ongoing ones.
 func (c *Camera) Events(from, to time.Time) []Event {
 	var out []Event
@@ -688,6 +696,9 @@ func (c *Camera) Events(from, to time.Time) []Event {
 		for _, line := range bytes.Split(raw, []byte{'\n'}) {
 			var e Event
 			if json.Unmarshal(line, &e) == nil && e.End.After(from) && e.Start.Before(to) {
+				if e.Kind == legacyEventNoAnalysis {
+					e.Kind = EventNoAnalysis // written by versions that used the Portuguese name
+				}
 				out = append(out, e)
 			}
 		}
@@ -696,10 +707,10 @@ func (c *Camera) Events(from, to time.Time) []Event {
 	now := time.Now()
 	c.mu.Lock()
 	if c.motion {
-		out = append(out, Event{Start: c.motionStart, End: now, Kind: "motion", Peak: c.motionPeak})
+		out = append(out, Event{Start: c.motionStart, End: now, Kind: EventMotion, Peak: c.motionPeak})
 	}
 	if !c.blindSince.IsZero() && now.Sub(c.blindSince) > 15*time.Second {
-		out = append(out, Event{Start: c.blindSince, End: now, Kind: "sem_analise"})
+		out = append(out, Event{Start: c.blindSince, End: now, Kind: EventNoAnalysis})
 	}
 	c.mu.Unlock()
 	return out
