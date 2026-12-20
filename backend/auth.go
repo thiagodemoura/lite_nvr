@@ -3,9 +3,13 @@ package main
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/json"
+	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -121,4 +125,122 @@ func (s *server) authMe(w http.ResponseWriter, r *http.Request) {
 		p.Method = "none"
 	}
 	writeJSON(w, map[string]string{"method": p.Method, "email": p.Email})
+}
+
+func readJSON(r *http.Request, v any) bool {
+	return json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<16)).Decode(v) == nil
+}
+
+// POST /auth/admin: o mesmo usuário e senha do Basic, trocados por um cookie de sessão (para a tela de login).
+func (s *server) adminLogin(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.Auth == nil {
+		httpError(w, http.StatusConflict, "autenticação desligada")
+		return
+	}
+	var raw struct {
+		User     string `json:"user"`
+		Password string `json:"password"`
+	}
+	if !readJSON(r, &raw) ||
+		subtle.ConstantTimeCompare([]byte(raw.User), []byte(s.cfg.Auth.User)) != 1 ||
+		subtle.ConstantTimeCompare([]byte(raw.Password), []byte(s.cfg.Auth.Password)) != 1 {
+		httpError(w, http.StatusUnauthorized, "usuário ou senha inválidos")
+		return
+	}
+	s.auth.setSessionCookie(w, r, "admin", "admin")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) logout(w http.ResponseWriter, r *http.Request) {
+	s.auth.clearSessionCookie(w, r)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// tokenManager libera só quem entrou por sessão ou senha: um token não cria nem apaga tokens.
+func (s *server) tokenManager(w http.ResponseWriter, r *http.Request) (principal, bool) {
+	if s.cfg.Auth == nil || s.store == nil {
+		httpError(w, http.StatusConflict, "autenticação desligada")
+		return principal{}, false
+	}
+	p, _ := principalOf(r)
+	if p.Method == "token" {
+		httpError(w, http.StatusForbidden, "tokens não podem gerenciar tokens")
+		return p, false
+	}
+	return p, true
+}
+
+func (s *server) listTokens(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.tokenManager(w, r); !ok {
+		return
+	}
+	list, err := s.store.ListTokens()
+	if err != nil {
+		httpError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, list)
+}
+
+func (s *server) createToken(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.tokenManager(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Name          string `json:"name"`
+		ExpiresInDays *int   `json:"expires_in_days"`
+	}
+	if !readJSON(r, &in) {
+		httpError(w, http.StatusBadRequest, "JSON inválido")
+		return
+	}
+	name := strings.TrimSpace(in.Name)
+	if n := utf8.RuneCountInString(name); n < 1 || n > 64 {
+		httpError(w, http.StatusBadRequest, "nome: de 1 a 64 caracteres")
+		return
+	}
+	var exp *time.Time
+	if in.ExpiresInDays != nil {
+		if *in.ExpiresInDays < 1 || *in.ExpiresInDays > 3650 {
+			httpError(w, http.StatusBadRequest, "expires_in_days: de 1 a 3650")
+			return
+		}
+		t := time.Now().Add(time.Duration(*in.ExpiresInDays) * 24 * time.Hour)
+		exp = &t
+	}
+	by := p.Email
+	if by == "" {
+		by = "admin"
+	}
+	plain, rec, err := s.store.CreateToken(name, by, exp)
+	if err != nil {
+		httpError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(struct {
+		TokenRecord
+		Token string `json:"token"`
+	}{rec, plain})
+}
+
+func (s *server) deleteToken(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.tokenManager(w, r); !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		httpError(w, http.StatusBadRequest, "id inválido")
+		return
+	}
+	switch err := s.store.DeleteToken(id); {
+	case errors.Is(err, errNotFound):
+		httpError(w, http.StatusNotFound, "token não encontrado")
+	case err != nil:
+		httpError(w, http.StatusInternalServerError, err.Error())
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
