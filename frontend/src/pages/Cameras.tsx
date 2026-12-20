@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, CameraStatus, Flag, fmtTime, liveUrl, mediaUrl } from '../api'
 import type { Live } from '../App'
 import { useI18n } from '../i18n'
+import { NowStamp } from '../components/NowStamp'
 
 export function Toggles({ cam, onChange }: { cam: CameraStatus; onChange: () => void }) {
   const { t } = useI18n()
@@ -59,6 +60,7 @@ function CameraCard({ cam, refresh }: { cam: CameraStatus; refresh: () => void }
         {/* uma conexão MJPEG por cartão; a chave muda quando a câmera volta, para reconectar */}
         {showLive ? <img src={liveUrl(cam.name) + '?v=' + Number(cam.online)} alt={cam.title} />
           : <span>{cam.enabled ? t('cameras.offline') : t('cameras.cameraDisabled')}</span>}
+        {showLive && <NowStamp />}
         <div className="badges">
           {cam.recording && <span className="badge rec">● REC</span>}
           {cam.motion && <span className="badge mov">{t('cameras.motion')}</span>}

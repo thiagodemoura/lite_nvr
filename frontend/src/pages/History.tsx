@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, fmtTime, mediaUrl, MotionEvent, Segment, today } from '../api'
+import { api, fmtTime, liveUrl, mediaUrl, MotionEvent, Segment, today } from '../api'
 import type { Live } from '../App'
 import { Toggles } from './Cameras'
 import { useI18n, type TKey } from '../i18n'
+import { NowStamp } from '../components/NowStamp'
+import { barSpans, dayStartMs, nextSegment, parseClock, segmentAt } from '../timeline'
 
 type Tab = 'rec' | 'ev' | 'snap'
 type Item = { key: string; label: React.ReactNode; detail: string; onClick?: () => void }
@@ -14,7 +16,10 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
   const [tab, setTab] = useState<Tab>('rec')
   const [items, setItems] = useState<Item[] | null>(null)
   const [sel, setSel] = useState<string>('')
-  const [media, setMedia] = useState<{ kind: 'video' | 'img' | 'none'; src: string; offset?: number }>({ kind: 'none', src: '' })
+  const [media, setMedia] = useState<{ kind: 'video' | 'img' | 'live' | 'none'; src: string; offset?: number; seg?: Segment }>({ kind: 'none', src: '' })
+  const [segs, setSegs] = useState<Segment[]>([])
+  const [clock, setClock] = useState<number | null>(null) // instante real do quadro que está tocando
+  const [goTo, setGoTo] = useState('')
   const videoRef = useRef<HTMLVideoElement>(null)
 
   const duration = (start: string, end: string) => {
@@ -24,16 +29,44 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
       : t('history.secondsSec', { seconds })
   }
 
-  const play = (key: string, src: string, offset = 0) => { setSel(key); setMedia({ kind: 'video', src, offset }) }
+  const play = (key: string, seg: Segment, offset = 0) => {
+    setSel(key); setClock(null); setMedia({ kind: 'video', src: mediaUrl(name, seg.file), offset, seg })
+  }
+
+  // Toca a gravação do instante pedido; sem gravação ali, avisa em vez de ficar parado.
+  const seekTo = (key: string, at: number, lead = 0) => {
+    const hit = segmentAt(segs, at)
+    if (!hit) { setSel(key); setClock(null); setMedia({ kind: 'none', src: t('history.noRecordingAtThisTime') }); return }
+    play(key, hit.seg, Math.max(0, hit.offset - lead))
+  }
 
   const jumpTo = async (key: string, start: string) => {
-    const segs = await api.recordings(name, date)
-    const timestamp = new Date(start).getTime()
-    const seg = segs.find(s => !s.recording && new Date(s.start).getTime() <= timestamp && new Date(s.end).getTime() >= timestamp)
-    setSel(key)
-    if (!seg) { setMedia({ kind: 'none', src: t('history.noRecordingAtThisTime') }); return }
-    play(key, mediaUrl(name, seg.file), Math.max(0, (timestamp - new Date(seg.start).getTime()) / 1000 - 3))
+    const fresh = await api.recordings(name, date)
+    const hit = segmentAt(fresh, new Date(start).getTime())
+    if (!hit) { setSel(key); setMedia({ kind: 'none', src: t('history.noRecordingAtThisTime') }); return }
+    play(key, hit.seg, Math.max(0, hit.offset - 3))
   }
+
+  const goLive = () => { setSel(''); setClock(null); setMedia({ kind: 'live', src: liveUrl(name) }) }
+
+  const dayStart = dayStartMs(date)
+  const onBar = (e: React.MouseEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.getBoundingClientRect()
+    const frac = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width))
+    seekTo('bar', dayStart + frac * 24 * 3600 * 1000)
+  }
+  const submitGoTo = (e: React.FormEvent) => {
+    e.preventDefault()
+    const seconds = parseClock(goTo)
+    if (seconds === null) { setSel(''); setClock(null); setMedia({ kind: 'none', src: t('history.invalidTime') }); return }
+    seekTo('goto', dayStart + seconds * 1000)
+  }
+  const playhead = clock !== null ? ((clock - dayStart) / (24 * 3600 * 1000)) * 100 : null
+
+  // Os arquivos do dia alimentam a barra do dia e a busca por hora.
+  useEffect(() => {
+    api.recordings(name, date).then(setSegs).catch(() => setSegs([]))
+  }, [name, date])
 
   useEffect(() => {
     setItems(null)
@@ -44,7 +77,7 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
           key: s.file,
           label: <>{fmtTime(s.start, locale)} {s.motion && <span className="tag">{t('history.motion')}</span>}</>,
           detail: s.recording ? t('history.recording') : `${duration(s.start, s.end)} · ${(s.size / 1048576).toFixed(1)} MB`,
-          onClick: s.recording ? undefined : () => play(s.file, mediaUrl(name, s.file)),
+          onClick: s.recording ? undefined : () => play(s.file, s),
         })))
       } else if (tab === 'ev') {
         const evs: MotionEvent[] = await api.events(name, date)
@@ -77,18 +110,40 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
       {cam && <div style={{ marginBottom: 12 }}><Toggles cam={cam} onChange={live.refresh} /></div>}
       <div className="row" style={{ marginBottom: 12 }}>
         <input type="date" value={date} onChange={e => setDate(e.target.value)} />
+        {segs.length > 0 && (
+          <form className="row" onSubmit={submitGoTo}>
+            <input value={goTo} onChange={e => setGoTo(e.target.value)} placeholder="hh:mm:ss" size={8} aria-label={t('history.goToTime')} />
+            <button type="submit">{t('history.go')}</button>
+          </form>
+        )}
+        {cam?.enabled && cam.online && (
+          <button className={media.kind === 'live' ? 'primary' : ''} onClick={goLive}>● {t('history.live')}</button>
+        )}
         <div className="tabs">
           {([['rec', 'backup.recordings'], ['ev', 'history.events'], ['snap', 'history.snapshots']] as [Tab, TKey][]).map(([tabKey, label]) => (
             <button key={tabKey} className={tab === tabKey ? 'sel' : ''} onClick={() => setTab(tabKey)}>{t(label)}</button>
           ))}
         </div>
       </div>
+      {segs.length > 0 && (
+        <div className="daybar" onClick={onBar} title={t('history.clickToSeek')}>
+          {barSpans(segs, dayStart).map((s, i) => (
+            <i key={i} className={s.motion ? 'mv' : ''} style={{ left: `${s.left}%`, width: `${s.width}%` }} />
+          ))}
+          {playhead !== null && playhead >= 0 && playhead <= 100 && <b style={{ left: `${playhead}%` }} />}
+          {[0, 6, 12, 18, 24].map(h => <span key={h} style={{ left: `${(h / 24) * 100}%` }}>{String(h).padStart(2, '0')}:00</span>)}
+        </div>
+      )}
       <div className="hist">
         <div className="player">
           {media.kind === 'video' && (
             <video ref={videoRef} key={media.src} src={media.src} controls autoPlay playsInline
-              onLoadedMetadata={e => { if (media.offset) e.currentTarget.currentTime = media.offset }} />
+              onLoadedMetadata={e => { if (media.offset) e.currentTarget.currentTime = media.offset }}
+              onTimeUpdate={e => { if (media.seg) setClock(new Date(media.seg.start).getTime() + e.currentTarget.currentTime * 1000) }}
+              onEnded={() => { const next = media.seg && nextSegment(segs, media.seg); if (next) play(next.file, next) }} />
           )}
+          {media.kind === 'video' && clock !== null && <div className="stamp">{new Date(clock).toLocaleString(locale)}</div>}
+          {media.kind === 'live' && <><img key="live" src={media.src} alt={t('history.live')} /><NowStamp /></>}
           {media.kind === 'img' && <img src={media.src} alt={t('history.snapshot')} />}
           {media.kind === 'none' && <span>{media.src || t('history.selectAnItemFromThe')}</span>}
         </div>
