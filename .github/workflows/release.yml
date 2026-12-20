@@ -5,7 +5,9 @@ on:
   push:
     branches: [main]
     tags: ["v*.*.*"]
+    paths-ignore: ["custom_components/**"]  # integração do Home Assistant: não faz parte da imagem
   pull_request:
+    paths-ignore: ["custom_components/**"]
   workflow_dispatch:
 
 permissions:
