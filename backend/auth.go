@@ -19,8 +19,9 @@ const (
 
 // principal é quem fez o pedido. Method: "admin" (usuário/senha), "google" ou "token".
 type principal struct {
-	Method string
-	Email  string
+	Method  string
+	Email   string
+	Session bool // entrou por cookie de sessão (a interface mostra "Sair")
 }
 
 type principalKey struct{}
@@ -60,7 +61,7 @@ func (a *authenticator) Authenticate(r *http.Request) (p principal, viaCookie bo
 	}
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		if claims, ok := readSession(a.key, c.Value, a.now()); ok {
-			p := principal{Method: claims.Method}
+			p := principal{Method: claims.Method, Session: true}
 			if claims.Method == "google" {
 				p.Email = claims.Sub
 			}
@@ -124,7 +125,7 @@ func (s *server) authMe(w http.ResponseWriter, r *http.Request) {
 	if p.Method == "" {
 		p.Method = "none"
 	}
-	writeJSON(w, map[string]string{"method": p.Method, "email": p.Email})
+	writeJSON(w, map[string]string{"method": p.Method, "email": p.Email, "session": strconv.FormatBool(p.Session)})
 }
 
 func readJSON(r *http.Request, v any) bool {

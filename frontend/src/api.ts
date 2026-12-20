@@ -65,12 +65,23 @@ export interface Info {
   retention_days: number; max_disk_gb: number; mqtt: boolean; auth: boolean
 }
 
-async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
+export interface AuthMe { method: 'admin' | 'google' | 'token' | 'none'; email: string; session: 'true' | 'false' }
+export interface TokenInfo {
+  id: number; name: string; prefix: string; created_by: string
+  created_at: string; expires_at: string | null; last_used_at: string | null
+}
+
+export const UNAUTHORIZED_EVENT = 'litenvr:unauthorized'
+
+// quiet: um 401 aqui é uma resposta normal (ex.: senha errada), não "sessão perdida".
+async function req<T>(method: string, url: string, body?: unknown, quiet = false): Promise<T> {
+  // Todo comando leva Content-Type JSON (o servidor exige, contra CSRF), mesmo o DELETE sem corpo.
   const r = await fetch(url, {
     method,
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    headers: method !== 'GET' ? { 'Content-Type': 'application/json' } : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
+  if (r.status === 401 && !quiet) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
   if (!r.ok) {
     const j = await r.json().catch(() => ({}))
     throw new Error(j.error || `${r.status} ${r.statusText}`)
@@ -99,6 +110,14 @@ export const api = {
   scan: (subnet: string) => req<{ subnet: string; devices: FoundDevice[] }>('POST', 'api/discovery/scan', { subnet }),
   streams: (b: { ip: string; onvif: string; user: string; password: string }) => req<StreamsResult>('POST', 'api/discovery/streams', b),
   test: (url: string) => req<TestResult>('POST', 'api/discovery/test', { url }),
+  me: () => req<AuthMe>('GET', 'api/auth/me'),
+  methods: () => req<{ google: boolean }>('GET', 'auth/methods'),
+  adminLogin: (user: string, password: string) => req<void>('POST', 'auth/admin', { user, password }, true),
+  logout: () => req<void>('POST', 'auth/logout', {}),
+  tokens: () => req<TokenInfo[]>('GET', 'api/tokens'),
+  createToken: (name: string, expiresInDays?: number) =>
+    req<TokenInfo & { token: string }>('POST', 'api/tokens', { name, expires_in_days: expiresInDays }),
+  deleteToken: (id: number) => req<void>('DELETE', `api/tokens/${id}`),
   restore: (data: unknown, mode: 'merge' | 'replace') => req<Record<string, number>>('POST', `api/restore?mode=${mode}`, data),
 }
 

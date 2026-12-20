@@ -246,19 +246,19 @@ func TestMeReportsMethod(t *testing.T) {
 	h, cfg, store := testServer(t, true)
 	plain, _, _ := store.CreateToken("ha", "admin", nil)
 	cases := []struct {
-		name, method, email string
-		mod                 func(*http.Request)
+		name, method, email, session string
+		mod                          func(*http.Request)
 	}{
-		{"basic", "admin", "", func(r *http.Request) { r.SetBasicAuth("admin", "secret") }},
-		{"google cookie", "google", "alice@example.com", withCookie(goodSession(cfg, "alice@example.com", "google"))},
-		{"admin cookie", "admin", "", withCookie(goodSession(cfg, "admin", "admin"))},
-		{"token", "token", "", withBearer(plain)},
+		{"basic", "admin", "", "false", func(r *http.Request) { r.SetBasicAuth("admin", "secret") }},
+		{"google cookie", "google", "alice@example.com", "true", withCookie(goodSession(cfg, "alice@example.com", "google"))},
+		{"admin cookie", "admin", "", "true", withCookie(goodSession(cfg, "admin", "admin"))},
+		{"token", "token", "", "false", withBearer(plain)},
 	}
 	for _, c := range cases {
 		var me map[string]string
 		rec := do(h, http.MethodGet, "/api/auth/me", c.mod)
 		json.Unmarshal(rec.Body.Bytes(), &me)
-		if rec.Code != http.StatusOK || me["method"] != c.method || me["email"] != c.email {
+		if rec.Code != http.StatusOK || me["method"] != c.method || me["email"] != c.email || me["session"] != c.session {
 			t.Fatalf("%s: got %d %v", c.name, rec.Code, me)
 		}
 	}

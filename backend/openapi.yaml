@@ -519,6 +519,7 @@ paths:
                 properties:
                   method: { type: string, enum: [admin, google, token, none] }
                   email: { type: string }
+                  session: { type: string, enum: ["true", "false"], description: "true quando entrou por cookie de sessão" }
 
   /auth/admin:
     post:
