@@ -11,10 +11,18 @@ This is a Home Assistant custom integration, not a Helm release or a component i
    - **Home Assistant OS:** open the `config` share in File Explorer (`\\homeassistant\config`, or `\\<HA-IP>\config`) using the Samba share add-on or another file editor. Create `custom_components` if needed and copy the `litenvr` folder into it.
    - **Home Assistant Container:** copy it into the host directory mounted as `/config`, under `custom_components/litenvr`. For example, if the bind mount is `C:\ha\config:/config`, use `C:\ha\config\custom_components\litenvr`.
 3. Restart Home Assistant.
-4. In Home Assistant, go to **Settings → Devices & services → Add integration**, search for **LiteNVR**, and enter the server URL and credentials.
+4. In Home Assistant, go to **Settings → Devices & services → Add integration**, search for **LiteNVR**, choose **Access token** (recommended) or **Username and password**, and enter the server URL and credentials.
 5. Use the LiteNVR base address, not an address that points to the Home Assistant ingress. For this Kubernetes setup, use `http://nvr-litenvr.cameras.svc.cluster.local:8080` from Home Assistant; from outside the cluster, use `http://nvr.aries.lan.net`. Do not add `/api`.
 
-The Home Assistant host must be able to reach LiteNVR. When HTTP Basic authentication is enabled in LiteNVR, enter its web-interface username and password. Leave both credentials blank when LiteNVR authentication is disabled.
+The Home Assistant host must be able to reach LiteNVR.
+
+### Access token (recommended)
+
+Create the token in the LiteNVR web interface under **Backup and system → Access tokens** (give it a name such as `home-assistant`, optionally an expiry). Copy it right away: it is shown only once. Paste it in the **Access token** step. The token has the same access as the administrator, can be revoked at any time (Home Assistant then reports an authentication failure), and keeps the administrator password out of Home Assistant. Entries created earlier with a username and password keep working unchanged.
+
+### Username and password
+
+When authentication is enabled in LiteNVR you can still enter the administrator's web-interface username and password. Leave both blank when LiteNVR authentication is disabled.
 
 ## Deploy when Home Assistant runs on Kubernetes
 
@@ -55,7 +63,7 @@ kubectl rollout status deployment/<home-assistant-deployment> -n $namespace
 
 Use `statefulset/<name>` instead if Home Assistant runs under a StatefulSet. A direct pod copy is a convenient initial install, not a declarative upgrade process.
 
-After Home Assistant is ready, add **LiteNVR** from **Settings → Devices & services → Add integration**. Use an address reachable from the Home Assistant pod. For the LiteNVR Helm release named `nvr` in namespace `cameras`, the in-cluster Service is `nvr-litenvr`, so the address is `http://nvr-litenvr.cameras.svc.cluster.local:8080`. `hassit.aries.lan.net` is the Home Assistant UI address, not the LiteNVR API address. Enter LiteNVR's HTTP Basic credentials if enabled.
+After Home Assistant is ready, add **LiteNVR** from **Settings → Devices & services → Add integration**. Use an address reachable from the Home Assistant pod. For the LiteNVR Helm release named `nvr` in namespace `cameras`, the in-cluster Service is `nvr-litenvr`, so the address is `http://nvr-litenvr.cameras.svc.cluster.local:8080`. `hassit.aries.lan.net` is the Home Assistant UI address, not the LiteNVR API address. Choose the access-token step and paste a token created in LiteNVR (or enter the administrator username and password).
 
 The integration creates a LiteNVR alarm panel and, for each camera, a camera entity with snapshots and a proxied live MJPEG stream, control switches, motion/recording/online sensors, and a snapshot button. Camera status is refreshed every 10 seconds.
 

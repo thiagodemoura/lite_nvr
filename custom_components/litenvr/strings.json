@@ -3,7 +3,23 @@
     "step": {
       "user": {
         "title": "Connect to LiteNVR",
-        "description": "Enter the LiteNVR server URL. Use the same username and password as the LiteNVR web interface.",
+        "description": "Choose how Home Assistant signs in to LiteNVR.",
+        "menu_options": {
+          "token": "Access token (recommended)",
+          "password": "Username and password"
+        }
+      },
+      "token": {
+        "title": "Sign in with an access token",
+        "description": "Enter the LiteNVR server URL and an access token created in LiteNVR under Backup and system → Access tokens.",
+        "data": {
+          "base_url": "Server URL",
+          "token": "Access token"
+        }
+      },
+      "password": {
+        "title": "Sign in with username and password",
+        "description": "Enter the LiteNVR server URL and the same username and password as the LiteNVR web interface.",
         "data": {
           "base_url": "Server URL",
           "username": "Username",
@@ -13,7 +29,7 @@
     },
     "error": {
       "invalid_url": "Enter a valid HTTP or HTTPS URL.",
-      "invalid_auth": "Authentication failed. Check the username and password.",
+      "invalid_auth": "Authentication failed. Check the access token, or the username and password.",
       "cannot_connect": "Could not connect to LiteNVR.",
       "invalid_response": "LiteNVR returned an invalid response."
     },

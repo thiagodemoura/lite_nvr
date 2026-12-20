@@ -7,7 +7,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
 from .api import LiteNVRApi
-from .const import CONF_BASE_URL, DOMAIN
+from .const import CONF_BASE_URL, CONF_TOKEN, DOMAIN
 from .coordinator import LiteNVRCoordinator
 
 PLATFORMS = [
@@ -26,6 +26,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.data[CONF_BASE_URL],
         entry.data.get("username", ""),
         entry.data.get("password", ""),
+        entry.data.get(CONF_TOKEN, ""),
     )
     coordinator = LiteNVRCoordinator(hass, api)
     await coordinator.async_config_entry_first_refresh()
