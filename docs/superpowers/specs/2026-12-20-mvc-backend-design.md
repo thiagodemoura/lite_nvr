@@ -54,9 +54,8 @@ controllers for sub-topics (recordings, live view): they are actions of `CameraC
 | `/api/backup`, `/api/backup.db` | `BackupController` | `Export`, `ExportDB` |
 | `/api/restore` | `RestoreController` | `Restore` |
 | `/api/discovery` | `DiscoveryController` | `Defaults`, `Scan`, `Streams`, `Test` |
-| `/api/status` | `StatusController` | `Show` |
+| `/api/status`, `/healthz` | `StatusController` | `Show`, `Health` |
 | `/api/info` | `InfoController` | `Show` |
-| `/healthz` | `HealthController` | `Check` |
 | `/api/tokens` | `TokenController` | `List`, `Create`, `Delete` |
 | `/auth`, `/login/oauth2`, `/api/auth` | `AuthController` | `Methods`, `Me`, `AdminLogin`, `Logout`, `GoogleLogin`, `GoogleCallback` |
 
