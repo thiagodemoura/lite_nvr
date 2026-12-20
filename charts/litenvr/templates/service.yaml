@@ -63,6 +63,9 @@ metadata:
     # vídeo ao vivo (MJPEG) é uma resposta longa: sem buffer e sem tempo limite curto
     nginx.ingress.kubernetes.io/proxy-buffering: "off"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    {{- if .Values.ingress.tls }}
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    {{- end }}
     {{- with .Values.ingress.annotations }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
