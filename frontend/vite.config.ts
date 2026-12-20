@@ -1,8 +1,8 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// O build vai para ../backend/web/dist, que o Go embute no binário (//go:embed).
-// Em desenvolvimento (npm run dev), /api, /media e /docs vão para o LiteNVR em :8080.
+// The build goes to ../backend/web/dist, which Go embeds in the binary (//go:embed).
+// In development (npm run dev), /api, /media and /docs go to LiteNVR on :8080.
 export default defineConfig({
   plugins: [react()],
   base: './',

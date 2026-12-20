@@ -1,7 +1,7 @@
 package main
 
-// Banco SQLite: câmeras (endereço, usuário, senha, se grava...), estado do
-// alarme e outras configurações. Um arquivo só, em <data_dir>/litenvr.db.
+// The SQLite database: cameras (address, username, password, whether it records...),
+// the alarm state and other settings. A single file, at <data_dir>/litenvr.db.
 
 import (
 	"database/sql"
@@ -16,7 +16,7 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-// CameraRecord é uma câmera como fica salva no banco (definição + controles).
+// CameraRecord is a camera as it is saved in the database (definition + controls).
 type CameraRecord struct {
 	CameraConfig
 	Enabled       bool   `json:"enabled"`
@@ -70,23 +70,23 @@ func openStore(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
-	// WAL: leituras não bloqueiam escritas; busy_timeout evita "database is locked".
+	// WAL: reads do not block writes; busy_timeout avoids "database is locked".
 	db, err := sql.Open("sqlite3", "file:"+path+"?_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=on")
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1) // SQLite: um escritor por vez; o volume de uso aqui é pequeno
+	db.SetMaxOpenConns(1) // SQLite: one writer at a time; the usage volume here is small
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("banco %s: %w", path, err)
 	}
-	os.Chmod(path, 0o600) // guarda senhas das câmeras
+	os.Chmod(path, 0o600) // holds the cameras' passwords
 	return &Store{db: db}, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
 
-// opções menos usadas ficam num JSON, para não mudar a tabela a cada ajuste
+// less-used options live in a JSON column, so the table does not change with every tweak
 type cameraOptions struct {
 	Audio     bool         `json:"audio,omitempty"`
 	LiveFPS   int          `json:"live_fps,omitempty"`
@@ -149,7 +149,7 @@ func (s *Store) GetCamera(name string) (CameraRecord, error) {
 	return r, err
 }
 
-// SaveCamera insere ou atualiza a câmera inteira (definição e controles).
+// SaveCamera inserts or updates the whole camera (definition and controls).
 func (s *Store) SaveCamera(r CameraRecord) error {
 	o := cameraOptions{Audio: r.Audio, LiveFPS: r.LiveFPS, LiveWidth: r.LiveWidth, Motion: r.Motion}
 	o.Motion.Enabled = nil
@@ -213,16 +213,16 @@ func (s *Store) Settings() map[string]string {
 	return out
 }
 
-// Snapshot grava uma cópia consistente do banco (para backup), mesmo com ele em uso.
+// Snapshot writes a consistent copy of the database (for backup), even while it is in use.
 func (s *Store) Snapshot(dest string) error {
 	os.Remove(dest)
 	_, err := s.db.Exec(`VACUUM INTO ?`, dest)
 	return err
 }
 
-// ---------- credenciais ----------
+// ---------- credentials ----------
 
-// splitCreds tira usuário e senha de dentro da URL (rtsp://user:pass@host/...).
+// splitCreds takes the username and password out of the URL (rtsp://user:pass@host/...).
 func splitCreds(raw string) (clean, user, pass string) {
 	i := strings.Index(raw, "://")
 	if i < 0 {

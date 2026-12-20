@@ -19,11 +19,11 @@ const (
 	sessionTTL    = 7 * 24 * time.Hour
 )
 
-// principal é quem fez o pedido. Method: "admin" (usuário/senha), "google" ou "token".
+// principal is who made the request. Method: "admin" (username/password), "google" or "token".
 type principal struct {
 	Method  string
 	Email   string
-	Session bool // entrou por cookie de sessão (a interface mostra "Sair")
+	Session bool // signed in through a session cookie (the UI shows "Sign out")
 }
 
 type principalKey struct{}
@@ -50,7 +50,7 @@ func newAuthenticator(cfg *AuthConfig, store *Store) *authenticator {
 
 func (a *authenticator) googleEnabled() bool { return a.cfg != nil && a.cfg.Google != nil }
 
-// emailAllowed vale a cada pedido (não só no login): quem sai da lista, ou some com o Google, perde o acesso na hora.
+// emailAllowed applies on every request (not only at sign-in): whoever leaves the list, or loses Google, loses access immediately.
 func (a *authenticator) emailAllowed(email string) bool {
 	return a.googleEnabled() && emailInList(a.cfg.Google.AllowedEmails, email)
 }
@@ -64,8 +64,8 @@ func emailInList(list []string, email string) bool {
 	return false
 }
 
-// sessionKeyFor: sessões do administrador são assinadas com uma chave que inclui a senha atual,
-// então trocar a senha derruba as sessões antigas. As do Google usam a chave base.
+// sessionKeyFor: administrator sessions are signed with a key that includes the current password,
+// so changing the password drops the old sessions. Google sessions use the base key.
 func (a *authenticator) sessionKeyFor(method string) []byte {
 	if method != "admin" || a.cfg == nil {
 		return a.key
@@ -75,14 +75,14 @@ func (a *authenticator) sessionKeyFor(method string) []byte {
 	return mac.Sum(nil)
 }
 
-// Authenticate tenta, nesta ordem: token (Bearer), cookie de sessão, Basic.
-// viaCookie diz se a sessão veio do cookie (o navegador o envia sozinho, então exige mais cuidado com CSRF).
+// Authenticate tries, in this order: token (Bearer), session cookie, Basic.
+// viaCookie says whether the session came from the cookie (the browser sends it by itself, so it needs more CSRF care).
 func (a *authenticator) Authenticate(r *http.Request) (p principal, viaCookie bool, ok bool) {
 	if a.cfg == nil {
 		return principal{Method: "none"}, false, true
 	}
 	if token, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); found && a.store != nil {
-		// um token vale enquanto quem o criou ainda tem acesso: o administrador, ou um e-mail que continua na lista
+		// a token is valid while whoever created it still has access: the administrator, or an e-mail still on the list
 		if rec, ok := a.store.LookupToken(strings.TrimSpace(token), a.now()); ok &&
 			(rec.CreatedBy == "admin" || a.emailAllowed(rec.CreatedBy)) {
 			return principal{Method: "token"}, false, true
@@ -123,8 +123,8 @@ func (a *authenticator) clearSessionCookie(w http.ResponseWriter, r *http.Reques
 	})
 }
 
-// needsLogin diz se o caminho exige credenciais. A casca da interface (HTML e assets) fica aberta
-// quando o login com Google está ligado, para a tela de login carregar; nada nela é secreto.
+// needsLogin says whether the path requires credentials. The UI shell (HTML and assets) is open
+// when Google sign-in is on, so the login screen can load; nothing in it is secret.
 func (a *authenticator) needsLogin(path string) bool {
 	if a.cfg == nil || path == "/healthz" || strings.HasPrefix(path, "/auth/") || strings.HasPrefix(path, "/login/oauth2/") {
 		return false
@@ -160,7 +160,7 @@ func readJSON(r *http.Request, v any) bool {
 	return json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<16)).Decode(v) == nil
 }
 
-// POST /auth/admin: o mesmo usuário e senha do Basic, trocados por um cookie de sessão (para a tela de login).
+// POST /auth/admin: the same username and password as Basic, exchanged for a session cookie (for the login screen).
 func (s *server) adminLogin(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.Auth == nil {
 		httpError(w, http.StatusConflict, "autenticação desligada")
@@ -185,7 +185,7 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// tokenManager libera só quem entrou por sessão ou senha: um token não cria nem apaga tokens.
+// tokenManager lets through only who signed in by session or password: a token neither creates nor deletes tokens.
 func (s *server) tokenManager(w http.ResponseWriter, r *http.Request) (principal, bool) {
 	if s.cfg.Auth == nil || s.store == nil {
 		httpError(w, http.StatusConflict, "autenticação desligada")

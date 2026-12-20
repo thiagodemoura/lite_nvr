@@ -10,8 +10,8 @@ import { BackupPage } from './pages/Backup'
 import { useI18n, type TKey } from './i18n'
 import { useLiveStore } from './store'
 
-// Rotas por hash (#/descobrir), para funcionar em qualquer caminho sem
-// configuração extra no servidor ou no ingress.
+// Hash routes (#/descobrir), so it works under any path without extra
+// configuration on the server or the ingress.
 function useHash() {
   const [hash, setHash] = useState(location.hash.slice(1) || '/')
   useEffect(() => {
@@ -26,7 +26,7 @@ export const go = (path: string) => { location.hash = path }
 
 export interface Live { alarm: AlarmState | null; cameras: CameraStatus[]; refresh: () => void; offline: boolean }
 
-// Estado ao vivo compartilhado: atualiza a cada 2 s.
+// Shared live state: refreshes every 2 s.
 function useLive(): Live {
   const { alarm, cameras, offline, refresh } = useLiveStore()
   useEffect(() => {
@@ -100,7 +100,7 @@ function Main({ me, onLogout }: { me: AuthMe; onLogout: () => void }) {
   )
 }
 
-// Porta de entrada: descobre quem está logado; sem sessão (401), mostra a tela de login.
+// Entry point: finds out who is signed in; without a session (401) it shows the login screen.
 export function App() {
   const [me, setMe] = useState<AuthMe | null>(null)
   const [login, setLogin] = useState<{ google: boolean } | null>(null)

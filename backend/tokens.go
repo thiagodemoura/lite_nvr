@@ -9,10 +9,10 @@ import (
 	"time"
 )
 
-// Tokens de acesso pessoal (PAT): só o SHA-256 vai para o banco; o texto aparece uma vez, na criação.
+// Personal access tokens (PAT): only the SHA-256 goes to the database; the text appears once, at creation.
 const tokenPrefix = "lnvr_"
 
-const tokenTouchEvery = time.Minute // last_used_at muda no máximo a cada minuto (SQLite tem um escritor só)
+const tokenTouchEvery = time.Minute // last_used_at changes at most once a minute (SQLite has a single writer)
 
 func newToken() (string, error) {
 	raw := make([]byte, 32)
@@ -104,7 +104,7 @@ func (s *Store) DeleteToken(id int64) error {
 	return nil
 }
 
-// LookupToken confere o token (desconhecido, apagado ou vencido = falso) e registra o uso, no máximo uma vez por minuto.
+// LookupToken checks the token (unknown, deleted or expired = false) and records its use, at most once a minute.
 func (s *Store) LookupToken(plain string, now time.Time) (TokenRecord, bool) {
 	if len(plain) <= len(tokenPrefix) {
 		return TokenRecord{}, false

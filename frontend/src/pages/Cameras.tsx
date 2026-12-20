@@ -57,7 +57,7 @@ function CameraCard({ cam, refresh }: { cam: CameraStatus; refresh: () => void }
   return (
     <div className={'cam' + (cam.motion ? ' motion' : '')}>
       <div className="view">
-        {/* uma conexão MJPEG por cartão; a chave muda quando a câmera volta, para reconectar */}
+        {/* one MJPEG connection per card; the key changes when the camera comes back, to reconnect */}
         {showLive ? <img src={liveUrl(cam.name) + '?v=' + Number(cam.online)} alt={cam.title} />
           : <span>{cam.enabled ? t('cameras.offline') : t('cameras.cameraDisabled')}</span>}
         {showLive && <NowStamp />}

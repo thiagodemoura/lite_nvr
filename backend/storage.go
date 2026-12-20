@@ -22,7 +22,7 @@ type Segment struct {
 	Motion    bool      `json:"motion"`
 }
 
-// listSegments lê os trechos gravados de uma câmera, em ordem cronológica.
+// listSegments reads a camera's recorded segments, in chronological order.
 func listSegments(dir string) []Segment {
 	ents, err := os.ReadDir(dir)
 	if err != nil {
@@ -46,7 +46,7 @@ func listSegments(dir string) []Segment {
 	}
 	sort.Slice(segs, func(i, j int) bool { return segs[i].Start.Before(segs[j].Start) })
 	if n := len(segs); n > 0 && time.Since(segs[n-1].End) < 30*time.Second {
-		segs[n-1].Recording = true // ainda sendo escrito
+		segs[n-1].Recording = true // still being written
 		segs[n-1].End = time.Now()
 	}
 	return segs
@@ -108,7 +108,7 @@ func cleanOnce(cfg *Config, cams []*Camera) {
 		mc := c.cfg.Motion
 		pre := time.Duration(mc.PreSeconds) * time.Second
 		post := time.Duration(mc.PostSeconds) * time.Second
-		// Espera o bastante para um evento logo depois ainda poder "salvar" o trecho.
+		// Waits long enough for an event right afterwards to still be able to "save" the segment.
 		grace := pre + post + 60*time.Second
 		motionMode := c.cfg.RecordMode == "motion"
 		var evs []Event
@@ -129,7 +129,7 @@ func cleanOnce(cfg *Config, cams []*Camera) {
 				keep = append(keep, fileRef{p, s.Start, s.Size})
 			}
 		}
-		// fotos mais antigas que a retenção
+		// photos older than the retention period
 		snapDir := filepath.Join(c.dir, "snapshots")
 		snaps, _ := os.ReadDir(snapDir)
 		for _, e := range snaps {
@@ -137,7 +137,7 @@ func cleanOnce(cfg *Config, cams []*Camera) {
 				del(filepath.Join(snapDir, e.Name()), fi.Size())
 			}
 		}
-		// eventos mais antigos que a retenção
+		// events older than the retention period
 		ents, _ := os.ReadDir(c.dir)
 		for _, e := range ents {
 			n := e.Name()
@@ -151,7 +151,7 @@ func cleanOnce(cfg *Config, cams []*Camera) {
 		}
 	}
 
-	// limite de disco: apaga os trechos mais antigos de todas as câmeras
+	// disk limit: deletes the oldest segments of all cameras
 	if cfg.MaxDiskGB > 0 {
 		limit := int64(cfg.MaxDiskGB * (1 << 30))
 		var total int64

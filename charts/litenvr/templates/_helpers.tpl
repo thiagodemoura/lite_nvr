@@ -29,7 +29,7 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- end -}}
 {{- end -}}
 
-{{/* Senha guardada: reaproveita a do Secret existente para não mudar a cada upgrade. */}}
+{{/* Stored password: reuses the existing Secret's value so it does not change on every upgrade. */}}
 {{- define "litenvr.keepSecret" -}}
 {{- $ctx := index . 0 -}}{{- $key := index . 1 -}}{{- $given := index . 2 -}}
 {{- if $given -}}

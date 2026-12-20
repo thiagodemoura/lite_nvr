@@ -18,7 +18,7 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
   const [sel, setSel] = useState<string>('')
   const [media, setMedia] = useState<{ kind: 'video' | 'img' | 'live' | 'none'; src: string; offset?: number; seg?: Segment }>({ kind: 'none', src: '' })
   const [segs, setSegs] = useState<Segment[]>([])
-  const [clock, setClock] = useState<number | null>(null) // instante real do quadro que está tocando
+  const [clock, setClock] = useState<number | null>(null) // real instant of the frame that is playing
   const [goTo, setGoTo] = useState('')
   const videoRef = useRef<HTMLVideoElement>(null)
 
@@ -33,7 +33,7 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
     setSel(key); setClock(null); setMedia({ kind: 'video', src: mediaUrl(name, seg.file), offset, seg })
   }
 
-  // Toca a gravação do instante pedido; sem gravação ali, avisa em vez de ficar parado.
+  // Plays the recording at the requested instant; with no recording there, it says so instead of sitting idle.
   const seekTo = (key: string, at: number, lead = 0) => {
     const hit = segmentAt(segs, at)
     if (!hit) { setSel(key); setClock(null); setMedia({ kind: 'none', src: t('history.noRecordingAtThisTime') }); return }
@@ -63,7 +63,7 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
   }
   const playhead = clock !== null ? ((clock - dayStart) / (24 * 3600 * 1000)) * 100 : null
 
-  // Os arquivos do dia alimentam a barra do dia e a busca por hora.
+  // The day's files feed the day bar and the search by time.
   useEffect(() => {
     api.recordings(name, date).then(setSegs).catch(() => setSegs([]))
   }, [name, date])

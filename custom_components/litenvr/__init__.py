@@ -31,7 +31,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     coordinator = LiteNVRCoordinator(hass, api)
     await coordinator.async_config_entry_first_refresh()
-    # O dispositivo do servidor precisa existir antes das câmeras: elas apontam para o id dele.
+    # The server device must exist before the cameras: they point at its id.
     nvr = dr.async_get(hass).async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={(DOMAIN, entry.entry_id)},

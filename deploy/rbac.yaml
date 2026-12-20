@@ -1,5 +1,5 @@
-# Conta usada pelo GitHub Actions para instalar o LiteNVR.
-# Só tem permissão dentro do namespace "cameras" (não mexe no resto do cluster).
+# Account used by GitHub Actions to install LiteNVR.
+# It only has permission inside the "cameras" namespace (it does not touch the rest of the cluster).
 #
 #   kubectl apply -f deploy/rbac.yaml
 #   ./deploy/make-kubeconfig.sh > kubeconfig-github.yaml
@@ -20,7 +20,7 @@ metadata:
   name: github-deployer
   namespace: cameras
 rules:
-  # o que o chart cria (o Helm guarda o histórico em Secrets)
+  # what the chart creates (Helm keeps its history in Secrets)
   - apiGroups: [""]
     resources: [configmaps, secrets, services, persistentvolumeclaims, serviceaccounts]
     verbs: [get, list, watch, create, update, patch, delete]
@@ -30,7 +30,7 @@ rules:
   - apiGroups: [networking.k8s.io]
     resources: [ingresses]
     verbs: [get, list, watch, create, update, patch, delete]
-  # acompanhar o rollout, ler logs e testar o /healthz
+  # follow the rollout, read logs and test /healthz
   - apiGroups: [""]
     resources: [pods, pods/log, events, endpoints]
     verbs: [get, list, watch]
@@ -52,7 +52,7 @@ roleRef:
   kind: Role
   name: github-deployer
 ---
-# Token de longa duração para a conta (troque apagando e recriando este Secret).
+# Long-lived token for the account (rotate it by deleting and recreating this Secret).
 apiVersion: v1
 kind: Secret
 metadata:

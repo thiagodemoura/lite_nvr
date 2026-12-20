@@ -22,7 +22,7 @@ metadata:
   labels:
     {{- include "litenvr.labels" . | nindent 4 }}
   annotations:
-    helm.sh/resource-policy: keep   # não apaga as gravações ao desinstalar
+    helm.sh/resource-policy: keep   # do not delete the recordings on uninstall
 spec:
   accessModes: [{{ .Values.persistence.accessMode }}]
   {{- if .Values.persistence.storageClass }}
@@ -41,7 +41,7 @@ metadata:
   labels:
     {{- include "litenvr.labels" . | nindent 4 }}
   annotations:
-    helm.sh/resource-policy: keep   # não apaga as gravações ao desinstalar
+    helm.sh/resource-policy: keep   # do not delete the recordings on uninstall
 spec:
   accessModes: [{{ .Values.recordings.accessMode }}]
   {{- if .Values.recordings.storageClass }}
@@ -60,7 +60,7 @@ metadata:
   labels:
     {{- include "litenvr.labels" . | nindent 4 }}
   annotations:
-    # vídeo ao vivo (MJPEG) é uma resposta longa: sem buffer e sem tempo limite curto
+    # live video (MJPEG) is a long response: no buffering and no short timeout
     nginx.ingress.kubernetes.io/proxy-buffering: "off"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     {{- if .Values.ingress.tls }}

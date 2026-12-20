@@ -2,7 +2,7 @@ import { FormEvent, useState } from 'react'
 import { api } from '../api'
 import { useI18n } from '../i18n'
 
-// Tela de login: Google (se configurado) e, sempre, usuário e senha do administrador.
+// Login screen: Google (if configured) and, always, the administrator's username and password.
 export function LoginPage({ google, onLoggedIn }: { google: boolean; onLoggedIn: () => void }) {
   const { t } = useI18n()
   const [user, setUser] = useState('admin')

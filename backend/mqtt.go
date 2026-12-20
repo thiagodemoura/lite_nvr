@@ -1,8 +1,8 @@
 package main
 
-// Cliente MQTT 3.1.1 mínimo (QoS 0) e a integração com o Home Assistant via
-// MQTT discovery. As entidades criadas imitam as do Agent DVR: painel de
-// alarme, câmera, ligar/desligar, gravação, detecção, alertas e foto.
+// A minimal MQTT 3.1.1 client (QoS 0) and the Home Assistant integration through
+// MQTT discovery. The entities it creates mimic Agent DVR's: alarm panel,
+// camera, on/off, recording, detection, alerts and photo.
 
 import (
 	"bufio"
@@ -52,7 +52,7 @@ func mqttDial(cfg *MQTTConfig, clientID, willTopic string) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	flags := byte(0x02 | 0x04 | 0x20) // sessão limpa + "testamento" retido
+	flags := byte(0x02 | 0x04 | 0x20) // clean session + retained "will"
 	payload := append(mqttStr(clientID), mqttStr(willTopic)...)
 	payload = append(payload, mqttStr("offline")...)
 	if cfg.User != "" {
@@ -63,7 +63,7 @@ func mqttDial(cfg *MQTTConfig, clientID, willTopic string) (net.Conn, error) {
 			payload = append(payload, mqttStr(cfg.Password)...)
 		}
 	}
-	vh := append(mqttStr("MQTT"), 4, flags, 0, 60) // nível 4 = 3.1.1, keepalive 60 s
+	vh := append(mqttStr("MQTT"), 4, flags, 0, 60) // level 4 = 3.1.1, keepalive 60 s
 	conn.SetDeadline(time.Now().Add(10 * time.Second))
 	if _, err := conn.Write(mqttPacket(0x10, append(vh, payload...))); err != nil {
 		conn.Close()
@@ -167,7 +167,7 @@ func (h *HA) Run(ctx context.Context) {
 	}
 }
 
-// serve lê os comandos que chegam e mantém a conexão viva (PINGREQ a cada 30 s).
+// serve reads the incoming commands and keeps the connection alive (PINGREQ every 30 s).
 func (h *HA) serve(ctx context.Context, conn net.Conn) {
 	done := make(chan struct{})
 	go func() {
@@ -198,7 +198,7 @@ func (h *HA) serve(ctx context.Context, conn net.Conn) {
 			if _, err := io.ReadFull(r, body); err != nil {
 				return
 			}
-			if hdr>>4 == 3 && len(body) >= 2 { // PUBLISH vindo do broker
+			if hdr>>4 == 3 && len(body) >= 2 { // PUBLISH coming from the broker
 				tl := int(body[0])<<8 | int(body[1])
 				if 2+tl > len(body) {
 					continue
@@ -283,7 +283,7 @@ func (h *HA) announce() {
 	h.cli.publish(h.topic("status"), []byte("online"), true)
 	avail := []map[string]string{{"topic": h.topic("status")}}
 
-	// Dispositivo central, com o painel de alarme.
+	// The central device, with the alarm panel.
 	hub := map[string]any{"identifiers": []string{"litenvr"}, "name": "LiteNVR", "manufacturer": "LiteNVR", "model": "DVR virtual"}
 	pub(dp+"/alarm_control_panel/litenvr/config", map[string]any{
 		"name": "Alarme", "unique_id": "litenvr_alarm", "device": hub, "availability": avail,
@@ -301,7 +301,7 @@ func (h *HA) announce() {
 var camEntities = []string{"camera/%s", "switch/%s_enabled", "switch/%s_record", "switch/%s_motion_detection",
 	"switch/%s_alerts", "binary_sensor/%s_motion", "binary_sensor/%s_recording", "binary_sensor/%s_online", "button/%s_snapshot"}
 
-// announceCamera cria (ou atualiza) as entidades de uma câmera no Home Assistant.
+// announceCamera creates (or updates) a camera's entities in Home Assistant.
 func (h *HA) announceCamera(c *Camera) {
 	dp := h.cfg.DiscoveryPrefix
 	pub := func(topic string, body map[string]any) {
@@ -343,7 +343,7 @@ func (h *HA) announceCamera(c *Camera) {
 	h.sendSnapshot(c)
 }
 
-// removeCamera apaga as entidades da câmera no Home Assistant (config vazia retida).
+// removeCamera deletes the camera's entities in Home Assistant (an empty retained config).
 func (h *HA) removeCamera(name string) {
 	id := "litenvr_" + name
 	for _, e := range camEntities {
@@ -354,7 +354,7 @@ func (h *HA) removeCamera(name string) {
 	}
 }
 
-// onChanged publica o estado atual de uma câmera (tópicos retidos).
+// onChanged publishes a camera's current state (retained topics).
 func (h *HA) onChanged(c *Camera) {
 	s := c.Status()
 	for k, v := range map[string]bool{"enabled": s.Enabled, "record": s.RecordEnabled,
@@ -388,7 +388,7 @@ func (h *HA) sendSnapshot(c *Camera) {
 	}
 }
 
-// snapshotLoop atualiza a imagem no Home Assistant: a cada 5 s com movimento, a cada 60 s sem.
+// snapshotLoop refreshes the image in Home Assistant: every 5 s with motion, every 60 s without.
 func (h *HA) snapshotLoop(ctx context.Context) {
 	t := time.NewTicker(time.Second)
 	defer t.Stop()

@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from 'react'
 import { api, TokenInfo } from '../api'
 import { useI18n } from '../i18n'
 
-// Tokens de acesso pessoal: para integrações (ex.: Home Assistant) entrarem sem a senha do administrador.
+// Personal access tokens: so integrations (e.g. Home Assistant) can sign in without the administrator's password.
 export function Tokens() {
   const { t, locale } = useI18n()
   const [list, setList] = useState<TokenInfo[] | null>(null)
@@ -31,7 +31,7 @@ export function Tokens() {
 
   const copy = async () => {
     if (!created) return
-    try { await navigator.clipboard.writeText(created); setCopied(true) } catch { /* o texto está visível para copiar à mão */ }
+    try { await navigator.clipboard.writeText(created); setCopied(true) } catch { /* the text is visible, so it can be copied by hand */ }
   }
 
   const fmt = (d: string | null) => d ? new Date(d).toLocaleString(locale) : '—'

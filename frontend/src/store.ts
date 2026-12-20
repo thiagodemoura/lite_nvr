@@ -8,7 +8,7 @@ interface LiveState {
   refresh: () => Promise<void>
 }
 
-// Estado ao vivo compartilhado (alarme + câmeras), atualizado por useLive().
+// Shared live state (alarm + cameras), updated by useLive().
 export const useLiveStore = create<LiveState>((set) => ({
   alarm: null,
   cameras: [],

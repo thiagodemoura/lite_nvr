@@ -1,18 +1,18 @@
-# Verifica o projeto e publica a imagem Docker multi-arquitetura em ghcr.io.
+# Checks the project and publishes the multi-architecture Docker image to ghcr.io.
 name: release
 
 on:
   push:
     branches: [main]
     tags: ["v*.*.*"]
-    paths-ignore: ["custom_components/**"]  # integração do Home Assistant: não faz parte da imagem
+    paths-ignore: ["custom_components/**"]  # the Home Assistant integration is not part of the image
   pull_request:
     paths-ignore: ["custom_components/**"]
   workflow_dispatch:
 
 permissions:
   contents: read
-  packages: write   # publicar no ghcr.io
+  packages: write   # publish to ghcr.io
 
 jobs:
   check:
@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Nome da imagem (o ghcr.io exige minúsculas)
+      - name: Image name (ghcr.io requires lowercase)
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/litenvr" >> "$GITHUB_ENV"
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3

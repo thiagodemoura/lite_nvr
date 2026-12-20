@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api, CameraInput, slug, TestResult } from '../api'
 import { useI18n } from '../i18n'
 
-// Tira usuário e senha de dentro da URL (eles ficam em campos próprios).
+// Takes the username and password out of the URL (they live in their own fields).
 export function splitCreds(raw: string): { url: string; user: string; pass: string } {
   const m = raw.match(/^([a-z]+:\/\/)([^/@?#]+)@(.*)$/i)
   if (!m) return { url: raw, user: '', pass: '' }
@@ -24,8 +24,8 @@ export const emptyCamera: CameraInput = {
 interface Props {
   initial: CameraInput & { name?: string }
   isNew: boolean
-  hasPassword?: boolean // edição: já existe senha salva
-  defaultDir?: string   // pasta padrão (mostrada como dica)
+  hasPassword?: boolean // editing: a password is already saved
+  defaultDir?: string   // default folder (shown as a hint)
   submitLabel: string
   onSubmit: (c: CameraInput) => Promise<void>
 }

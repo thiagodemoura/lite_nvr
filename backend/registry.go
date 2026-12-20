@@ -1,8 +1,8 @@
 package main
 
-// Registro de câmeras, apoiado no banco SQLite. As câmeras do arquivo de
-// configuração (source=config) são sincronizadas a cada início; as criadas
-// pela tela ou pela API (source=ui) vivem só no banco.
+// The camera registry, backed by the SQLite database. Cameras from the config
+// file (source=config) are synchronized on every start; the ones created in
+// the UI or through the API (source=ui) live only in the database.
 
 import (
 	"context"
@@ -53,7 +53,7 @@ func (r *Registry) dirFor(rec CameraRecord) string {
 	return filepath.Join(r.cfg.RecordingsDir, rec.Name)
 }
 
-// start cria e inicia o objeto de uma câmera a partir do registro do banco.
+// start creates and starts a camera object from the database record.
 func (r *Registry) start(rec CameraRecord) *Camera {
 	c := newCamera(rec, r.dirFor(rec), r.cfg.FFmpeg, r.cfg.SegmentSeconds, r.hooks)
 	c.persist = func(flag string, on bool) {
@@ -77,7 +77,7 @@ func (r *Registry) start(rec CameraRecord) *Camera {
 	return c
 }
 
-// halt para uma câmera e espera o FFmpeg fechar o MP4.
+// halt stops a camera and waits for FFmpeg to close the MP4.
 func (r *Registry) halt(name string) {
 	r.mu.Lock()
 	c := r.byName[name]
@@ -97,14 +97,14 @@ func (r *Registry) halt(name string) {
 	}
 }
 
-// Load sincroniza o arquivo de configuração com o banco e inicia todas as câmeras.
+// Load synchronizes the config file with the database and starts every camera.
 func (r *Registry) Load() error {
 	r.migrateJSON()
 	inConfig := map[string]bool{}
 	for _, cc := range r.cfg.Cameras {
 		inConfig[cc.Name] = true
 		rec := CameraRecord{CameraConfig: cc, Source: "config"}
-		if old, err := r.store.GetCamera(cc.Name); err == nil { // já existe: mantém os controles
+		if old, err := r.store.GetCamera(cc.Name); err == nil { // already exists: keep its controls
 			if old.Source == "ui" {
 				log.Printf("câmera %s existe no banco e no arquivo de configuração; vale a do arquivo", cc.Name)
 			}
@@ -137,7 +137,7 @@ func (r *Registry) Load() error {
 	return nil
 }
 
-// migrateJSON importa o cameras.json da versão anterior (uma vez).
+// migrateJSON imports the previous version's cameras.json (once).
 func (r *Registry) migrateJSON() {
 	path := filepath.Join(r.cfg.DataDir, "cameras.json")
 	raw, err := os.ReadFile(path)
@@ -161,7 +161,7 @@ func (r *Registry) migrateJSON() {
 	os.Rename(path, path+".importado")
 }
 
-// prepare valida a câmera e a pasta de gravação.
+// prepare validates the camera and the recording folder.
 func (r *Registry) prepare(cc *CameraConfig) error {
 	if err := normalizeCamera(cc); err != nil {
 		return err
@@ -178,7 +178,7 @@ func (r *Registry) prepare(cc *CameraConfig) error {
 	return nil
 }
 
-// Add cria uma câmera pela tela ou pela API.
+// Add creates a camera from the UI or the API.
 func (r *Registry) Add(cc CameraConfig) (*Camera, error) {
 	if err := r.prepare(&cc); err != nil {
 		return nil, err
@@ -199,8 +199,8 @@ func (r *Registry) Add(cc CameraConfig) (*Camera, error) {
 	return c, nil
 }
 
-// Update troca a definição de uma câmera (endereço, usuário, senha, pasta...).
-// Senha vazia mantém a atual. Os controles (gravar, alertas...) são mantidos.
+// Update replaces a camera's definition (address, username, password, folder...).
+// An empty password keeps the current one. The controls (record, alerts...) are kept.
 func (r *Registry) Update(name string, cc CameraConfig) (*Camera, error) {
 	old, err := r.store.GetCamera(name)
 	if err != nil {
@@ -230,7 +230,7 @@ func (r *Registry) Update(name string, cc CameraConfig) (*Camera, error) {
 	return c, nil
 }
 
-// Remove para e apaga uma câmera. As gravações ficam no disco.
+// Remove stops and deletes a camera. Recordings stay on disk.
 func (r *Registry) Remove(name string) error {
 	rec, err := r.store.GetCamera(name)
 	if err != nil {
@@ -250,7 +250,7 @@ func (r *Registry) Remove(name string) error {
 	return nil
 }
 
-// Restore aplica um backup: "merge" cria/atualiza; "replace" também remove as que não estão nele.
+// Restore applies a backup: "merge" creates/updates; "replace" also removes the ones that are not in it.
 func (r *Registry) Restore(b Backup, mode string) (map[string]int, error) {
 	stats := map[string]int{"criadas": 0, "atualizadas": 0, "removidas": 0, "ignoradas": 0}
 	keep := map[string]bool{}
@@ -262,7 +262,7 @@ func (r *Registry) Restore(b Backup, mode string) (map[string]int, error) {
 			stats["ignoradas"]++
 			continue
 		}
-		if rec.Password == "" && exists { // backup sem senhas: mantém a atual
+		if rec.Password == "" && exists { // backup without passwords: keep the current one
 			rec.Password = cur.Password
 			if rec.Username == "" {
 				rec.Username = cur.Username
