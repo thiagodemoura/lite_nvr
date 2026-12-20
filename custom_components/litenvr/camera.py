@@ -78,7 +78,7 @@ class LiteNVRCamera(Camera, CoordinatorEntity[LiteNVRCoordinator]):
             return None
         return await self.coordinator.api.async_get_camera_image(self._camera_name)
 
-    async def async_handle_async_mjpeg_stream(
+    async def handle_async_mjpeg_stream(
         self, request: web.Request
     ) -> web.StreamResponse:
         """Proxy the authenticated LiteNVR MJPEG stream."""
