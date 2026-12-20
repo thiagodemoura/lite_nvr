@@ -6,7 +6,9 @@ info:
     DVR virtual leve para câmeras IP (RTSP/ONVIF), com integração ao Home Assistant via MQTT.
 
     - Todos os comandos (POST) exigem `Content-Type: application/json`.
-    - Se `auth` estiver configurado, use autenticação HTTP Basic.
+    - Se `auth` estiver configurado, há três formas de entrar (todas com acesso total):
+      usuário e senha (HTTP Basic), token de acesso pessoal (`Authorization: Bearer lnvr_…`,
+      criado em `/api/tokens` ou na tela) e login com Google (cookie de sessão).
     - Os mesmos controles existem no MQTT: `litenvr/<camera>/set/<controle>` com `ON`/`OFF`
       e `litenvr/alarm/set` com `ARM_AWAY`, `ARM_HOME` ou `DISARM`.
 servers:
@@ -14,6 +16,7 @@ servers:
     description: Este servidor
 security:
   - basicAuth: []
+  - bearerAuth: []
 tags:
   - name: Estado
   - name: Alarme
@@ -22,6 +25,7 @@ tags:
   - name: Gravações
   - name: Descoberta
   - name: Backup
+  - name: Acesso
 paths:
   /api/info:
     get:
@@ -484,11 +488,156 @@ paths:
             text/plain:
               schema: { type: string, example: ok }
 
+  /auth/methods:
+    get:
+      tags: [Acesso]
+      summary: Formas de login disponíveis (aberto, sem credenciais)
+      operationId: authMethods
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  google: { type: boolean }
+
+  /api/auth/me:
+    get:
+      tags: [Acesso]
+      summary: Quem está autenticado
+      operationId: authMe
+      responses:
+        "200":
+          description: "`method` é `admin`, `google`, `token` ou `none` (sem autenticação ligada)"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  method: { type: string, enum: [admin, google, token, none] }
+                  email: { type: string }
+                  session: { type: string, enum: ["true", "false"], description: "true quando entrou por cookie de sessão" }
+
+  /auth/admin:
+    post:
+      tags: [Acesso]
+      summary: Troca usuário e senha por um cookie de sessão
+      operationId: adminLogin
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user, password]
+              properties:
+                user: { type: string }
+                password: { type: string }
+      responses:
+        "204": { description: Cookie `litenvr_session` definido }
+        "401": { description: Usuário ou senha inválidos }
+
+  /auth/logout:
+    post:
+      tags: [Acesso]
+      summary: Encerra a sessão (apaga o cookie)
+      operationId: logout
+      security: []
+      responses:
+        "204": { description: OK }
+
+  /auth/google/login:
+    get:
+      tags: [Acesso]
+      summary: Começa o login com Google (redireciona para o Google)
+      operationId: googleLogin
+      security: []
+      responses:
+        "302": { description: Redireciona para o Google }
+        "502": { description: Não foi possível falar com o Google }
+
+  /login/oauth2/code/google:
+    get:
+      tags: [Acesso]
+      summary: Retorno do Google (cadastre este endereço no cliente OAuth)
+      operationId: googleCallback
+      security: []
+      responses:
+        "302": { description: Sessão criada; redireciona para `/` }
+        "403": { description: E-mail não autorizado ou não verificado }
+
+  /api/tokens:
+    get:
+      tags: [Acesso]
+      summary: Lista os tokens de acesso (nunca mostra o valor)
+      operationId: listTokens
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Token" }
+        "403": { description: Um token não pode gerenciar tokens }
+        "409": { description: Autenticação desligada }
+    post:
+      tags: [Acesso]
+      summary: Cria um token de acesso (o valor aparece só nesta resposta)
+      operationId: createToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64 }
+                expires_in_days: { type: integer, minimum: 1, maximum: 3650 }
+      responses:
+        "201":
+          description: Criado
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Token"
+                  - type: object
+                    properties:
+                      token: { type: string, example: lnvr_… }
+        "400": { description: Nome ou validade inválidos }
+        "403": { description: Um token não pode gerenciar tokens }
+        "409": { description: Autenticação desligada }
+
+  /api/tokens/{id}:
+    delete:
+      tags: [Acesso]
+      summary: Revoga um token
+      operationId: deleteToken
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "204": { description: Revogado }
+        "404": { description: Token não encontrado }
+        "403": { description: Um token não pode gerenciar tokens }
+
 components:
   securitySchemes:
     basicAuth:
       type: http
       scheme: basic
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token de acesso pessoal (`lnvr_…`), criado em `POST /api/tokens`.
   parameters:
     CameraName:
       name: name
@@ -527,6 +676,16 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    Token:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        prefix: { type: string, example: lnvr_Ab }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time, nullable: true }
+        last_used_at: { type: string, format: date-time, nullable: true }
     Error:
       type: object
       properties:

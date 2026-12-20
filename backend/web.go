@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -34,10 +33,12 @@ var openapiYAML []byte
 var mediaRe = regexp.MustCompile(`^\d{8}-\d{6}\.(mp4|jpg)$`)
 
 type server struct {
-	cfg   *Config
-	reg   *Registry
-	alarm *Alarm
-	store *Store
+	cfg    *Config
+	reg    *Registry
+	alarm  *Alarm
+	store  *Store
+	auth   *authenticator
+	google *googleAuth
 }
 
 func page(ctype string, body []byte) http.HandlerFunc {
@@ -48,24 +49,36 @@ func page(ctype string, body []byte) http.HandlerFunc {
 }
 
 func newServer(cfg *Config, reg *Registry, alarm *Alarm, store *Store) http.Handler {
-	s := &server{cfg: cfg, reg: reg, alarm: alarm, store: store}
+	s := &server{cfg: cfg, reg: reg, alarm: alarm, store: store, auth: newAuthenticator(cfg.Auth, store)}
 	router := gin.New()
 	router.Use(gin.Recovery())
 	router.Use(func(c *gin.Context) {
 		r := c.Request
-		if r.URL.Path != "/healthz" {
-			if a := cfg.Auth; a != nil {
-				u, p, ok := r.BasicAuth()
-				if !ok || subtle.ConstantTimeCompare([]byte(u), []byte(a.User)) != 1 ||
-					subtle.ConstantTimeCompare([]byte(p), []byte(a.Password)) != 1 {
+		viaCookie := false
+		if s.auth.needsLogin(r.URL.Path) {
+			p, cookie, ok := s.auth.Authenticate(r)
+			if !ok {
+				if !s.auth.googleEnabled() {
 					c.Header("WWW-Authenticate", `Basic realm="LiteNVR"`)
-					httpError(c.Writer, http.StatusUnauthorized, "acesso negado")
-					c.Abort()
-					return
 				}
+				httpError(c.Writer, http.StatusUnauthorized, "acesso negado")
+				c.Abort()
+				return
 			}
+			viaCookie = cookie
+			c.Request = withPrincipal(r, p)
+			r = c.Request
+		} else if p, cookie, ok := s.auth.Authenticate(r); ok && cfg.Auth != nil {
+			// caminho aberto, mas se houver credencial válida a identidade fica disponível (ex.: /auth/logout)
+			viaCookie = cookie
+			c.Request = withPrincipal(r, p)
+			r = c.Request
+		}
+		if r.URL.Path != "/healthz" {
 			// Comandos só com JSON: impede que outro site dispare ações pelo navegador.
-			if (r.Method == http.MethodPost || r.Method == http.MethodPut) && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			// DELETE não tem corpo; só exige o cabeçalho quando a sessão vem do cookie.
+			cmd := r.Method == http.MethodPost || r.Method == http.MethodPut || (r.Method == http.MethodDelete && viaCookie)
+			if cmd && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 				httpError(c.Writer, http.StatusUnsupportedMediaType, "use Content-Type: application/json")
 				c.Abort()
 				return
@@ -82,6 +95,18 @@ func newServer(cfg *Config, reg *Registry, alarm *Alarm, store *Store) http.Hand
 		router.Handle(method, path, ginHandler(h))
 	}
 	handle(http.MethodGet, "/docs", page("text/html; charset=utf-8", docsHTML))
+	if cfg.Auth != nil && cfg.Auth.Google != nil {
+		s.google = newGoogleAuth(cfg.Auth.Google)
+		handle(http.MethodGet, "/auth/google/login", s.googleLogin)
+		handle(http.MethodGet, "/login/oauth2/code/google", s.googleCallback)
+	}
+	handle(http.MethodGet, "/auth/methods", s.authMethods)
+	handle(http.MethodGet, "/api/auth/me", s.authMe)
+	handle(http.MethodPost, "/auth/admin", s.adminLogin)
+	handle(http.MethodPost, "/auth/logout", s.logout)
+	handle(http.MethodGet, "/api/tokens", s.listTokens)
+	handle(http.MethodPost, "/api/tokens", s.createToken)
+	handle(http.MethodDelete, "/api/tokens/:id", s.deleteToken)
 	handle(http.MethodGet, "/api/info", s.info)
 	handle(http.MethodGet, "/api/cameras", s.listCameras)
 	handle(http.MethodGet, "/api/cameras/:name/config", s.cam(s.cameraConfig))

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, AlarmState, CameraStatus } from './api'
+import { api, AlarmState, AuthMe, CameraStatus, UNAUTHORIZED_EVENT } from './api'
+import { LoginPage } from './components/LoginPage'
 import { CamerasPage } from './pages/Cameras'
 import { HistoryPage } from './pages/History'
 import { DiscoverPage } from './pages/Discover'
@@ -36,7 +37,7 @@ function useLive(): Live {
   return { alarm, cameras, refresh, offline }
 }
 
-export function App() {
+function Main({ me, onLogout }: { me: AuthMe; onLogout: () => void }) {
   const { language, setLanguage, t } = useI18n()
   const hash = useHash()
   const live = useLive()
@@ -82,10 +83,39 @@ export function App() {
           <button onClick={() => api.alarm('ARM_AWAY').then(live.refresh)}>{t('Armar (fora)')}</button>
           <button onClick={() => api.alarm('ARM_HOME').then(live.refresh)}>{t('Armar (em casa)')}</button>
           <button onClick={() => api.alarm('DISARM').then(live.refresh)}>{t('Desarmar')}</button>
+          {me.session === 'true' && (
+            <>
+              <span className="muted">{me.email || t('Administrador')}</span>
+              <button onClick={onLogout}>{t('Sair')}</button>
+            </>
+          )}
         </div>
       </header>
       {live.offline && <div className="page"><div className="msg bad">{t('Sem conexão com o LiteNVR. Tentando de novo…')}</div></div>}
       {page}
     </>
   )
+}
+
+// Porta de entrada: descobre quem está logado; sem sessão (401), mostra a tela de login.
+export function App() {
+  const [me, setMe] = useState<AuthMe | null>(null)
+  const [login, setLogin] = useState<{ google: boolean } | null>(null)
+
+  const check = () => api.me().then(m => { setMe(m); setLogin(null) }).catch(() => {})
+  useEffect(() => {
+    check()
+    const onUnauthorized = () => {
+      setMe(null)
+      api.methods().then(m => setLogin({ google: m.google })).catch(() => setLogin({ google: false }))
+    }
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
+  }, [])
+
+  const logout = () => api.logout().finally(() => window.dispatchEvent(new Event(UNAUTHORIZED_EVENT)))
+
+  if (login) return <LoginPage google={login.google} onLoggedIn={check} />
+  if (!me) return <div className="page"><span className="spin" /></div>
+  return <Main me={me} onLogout={logout} />
 }

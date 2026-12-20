@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, Info } from '../api'
 import { useI18n } from '../i18n'
+import { Tokens } from '../components/Tokens'
 
 export function BackupPage({ onRestored }: { onRestored: () => void }) {
   const { t, locale } = useI18n()
@@ -81,6 +82,8 @@ export function BackupPage({ onRestored }: { onRestored: () => void }) {
         {msg && <div className={'msg ' + msg.kind}>{msg.text}</div>}
         <p className="muted">{t('Câmeras que vêm do arquivo de configuração não são alteradas pela restauração.')}</p>
       </section>
+
+      {info?.auth && <Tokens />}
 
       <section className="card">
         <h2>{t('Sistema')}</h2>

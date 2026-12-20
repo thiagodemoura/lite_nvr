@@ -22,11 +22,20 @@ recording:
   maxDiskGB: 0          # 0 = sem limite (use um valor menor que o volume)
   segmentSeconds: 300
 
-# Login da tela web e da API (HTTP Basic). Senha vazia = gera uma aleatória.
+# Login da tela web e da API. O administrador (usuário e senha, HTTP Basic) sempre funciona, inclusive sem
+# internet. Senha vazia = gera uma aleatória. Além dele há tokens de acesso (criados na tela, para integrações
+# como o Home Assistant) e, opcionalmente, o login com Google.
 auth:
   enabled: true
   username: admin
   password: ""
+  google:
+    enabled: false
+    clientId: ""        # vai para o Secret (GOOGLE_CLIENT_ID)
+    clientSecret: ""    # vai para o Secret (GOOGLE_CLIENT_SECRET)
+    # Endereço público + /login/oauth2/code/google. O Google exige HTTPS (veja ingress.tls).
+    redirectUrl: ""     # ex.: https://nvr.aries.lan.net/login/oauth2/code/google
+    allowedEmails: []   # só estes e-mails entram (ConfigMap)
 
 # Câmeras fixas (opcional). Também dá para adicionar pela tela "Procurar câmeras";
 # essas ficam salvas no volume (cameras.json).
@@ -88,6 +97,10 @@ ingress:
   className: ""
   host: nvr.aries.lan.net
   annotations: {}
+  # HTTPS com um Secret kubernetes.io/tls já criado, por exemplo:
+  # tls:
+  #   - secretName: nvr-litenvr-tls
+  #     hosts: [nvr.aries.lan.net]
   tls: []
 
 resources:

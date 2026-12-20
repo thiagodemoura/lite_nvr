@@ -14,12 +14,21 @@ class LiteNVRApi:
     """Communicate with a LiteNVR server over its HTTP API."""
 
     def __init__(
-        self, hass: HomeAssistant, base_url: str, username: str, password: str
+        self,
+        hass: HomeAssistant,
+        base_url: str,
+        username: str,
+        password: str,
+        token: str = "",
     ) -> None:
         self._session = async_get_clientsession(hass)
         self._base_url = base_url.rstrip("/")
+        # A personal access token (Bearer) replaces the username and password.
+        self._headers = {"Authorization": f"Bearer {token}"} if token else None
         self._auth = (
-            aiohttp.BasicAuth(username, password) if username or password else None
+            aiohttp.BasicAuth(username, password)
+            if not token and (username or password)
+            else None
         )
 
     async def async_get_info(self) -> dict:
@@ -56,6 +65,7 @@ class LiteNVRApi:
         async with self._session.get(
             self._url(path),
             auth=self._auth,
+            headers=self._headers,
             timeout=aiohttp.ClientTimeout(total=15),
         ) as response:
             response.raise_for_status()
@@ -67,6 +77,7 @@ class LiteNVRApi:
         async with self._session.get(
             self._url(path),
             auth=self._auth,
+            headers=self._headers,
             timeout=aiohttp.ClientTimeout(total=None, sock_connect=10),
         ) as upstream:
             upstream.raise_for_status()
@@ -88,6 +99,7 @@ class LiteNVRApi:
             method,
             self._url(path),
             auth=self._auth,
+            headers=self._headers,
             timeout=aiohttp.ClientTimeout(total=15),
             **kwargs,
         ) as response:

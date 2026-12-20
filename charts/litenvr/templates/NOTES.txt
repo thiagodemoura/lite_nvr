@@ -10,6 +10,10 @@ LiteNVR instalado.
 
    Usuário: {{ .Values.auth.username }}
    Senha:   kubectl -n {{ .Release.Namespace }} get secret {{ include "litenvr.secretName" . }} -o jsonpath='{.data.NVR_PASSWORD}' | base64 -d
+   Integrações (Home Assistant): crie um token em "Backup e sistema > Tokens de acesso".
+{{- if .Values.auth.google.enabled }}
+   Login com Google: ligado para {{ join ", " .Values.auth.google.allowedEmails }} (retorno: {{ .Values.auth.google.redirectUrl }}).
+{{- end }}
 {{- end }}
 
 2) Gravações em {{ .Values.recordings.mountPath }}{{ if .Values.recordings.hostPath }} (pasta do nó {{ .Values.recordings.hostPath }}){{ end }}. Banco SQLite em /data/litenvr.db.

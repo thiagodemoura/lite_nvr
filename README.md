@@ -90,7 +90,7 @@ O arquivo `config.json` é opcional para as câmeras: dá para cadastrar tudo pe
 | `retention_days` | `7` | Dias guardados |
 | `max_disk_gb` | `0` (sem limite) | Limite total das gravações |
 | `segment_seconds` | `300` | Tamanho de cada arquivo MP4 |
-| `auth` | — | Login HTTP Basic; sem senha, o programa não inicia |
+| `auth` | — | Login (usuário e senha, tokens e Google, veja [Login e acesso](#login-e-acesso)); sem senha, o programa não inicia |
 | `mqtt` | — | Broker para o Home Assistant |
 | `cameras` | `[]` | Câmeras fixas (aparecem como "arquivo de config." e só mudam por aqui) |
 
@@ -99,6 +99,51 @@ Valores aceitam `${VARIAVEL}` para virem de variáveis de ambiente ou de Secrets
 **Pasta das gravações:** cada câmera grava em `recordings_dir/<nome>`, a menos que tenha `storage_path` próprio (caminho absoluto; pastas do sistema são recusadas). Trocar a pasta não move gravações antigas.
 
 **Senhas:** ficam no banco, separadas da URL, com o arquivo em permissão `600`. A API e a tela nunca devolvem a senha. O backup só a inclui se você marcar a opção.
+
+## Login e acesso
+
+Com `auth` configurado há três formas de entrar, todas com acesso total:
+
+1. **Administrador (usuário e senha, HTTP Basic).** Sempre funciona, inclusive sem internet: é a porta de emergência. No Helm, a senha fica em `NVR_PASSWORD` (`kubectl -n cameras get secret nvr-litenvr -o jsonpath='{.data.NVR_PASSWORD}' | base64 -d`).
+2. **Token de acesso pessoal**, para integrações como o Home Assistant. Crie em **Backup e sistema → Tokens de acesso** (nome e validade opcional). O valor aparece uma única vez; o banco guarda só o hash. Use `Authorization: Bearer lnvr_…`. Revogar um token corta o acesso na hora. Um token não cria nem apaga outros tokens.
+3. **Login com Google**, para as pessoas que usam a tela. Só os e-mails da lista entram (sem diferenciar maiúsculas) e o e-mail precisa estar verificado no Google.
+
+### Ligar o login com Google
+
+No Google Cloud Console (APIs e serviços → Credenciais), crie um **ID do cliente OAuth** do tipo *Aplicativo da Web* e cadastre como URI de redirecionamento autorizado `<endereço público>/login/oauth2/code/google`, por exemplo `https://nvr.aries.lan.net/login/oauth2/code/google`. **O Google só aceita `https` fora de `localhost`**, então o ingress precisa de TLS (abaixo). O pod também precisa alcançar a internet para concluir o login; sem ela só o botão do Google falha e o administrador continua entrando.
+
+No `config.json`:
+
+```json
+"auth": {
+  "user": "admin", "password": "${NVR_PASSWORD}", "session_key": "${SESSION_KEY}",
+  "google": {
+    "client_id": "${GOOGLE_CLIENT_ID}", "client_secret": "${GOOGLE_CLIENT_SECRET}",
+    "redirect_url": "https://nvr.aries.lan.net/login/oauth2/code/google",
+    "allowed_emails": ["voce@exemplo.com"]
+  }
+}
+```
+
+`session_key` (mínimo 16 caracteres) assina o cookie de sessão, que vale 7 dias; trocar a chave desconecta todo mundo.
+
+**Tirar o acesso de alguém:** remova o e-mail de `allowedEmails` e faça o deploy. A lista é conferida a cada pedido, então a sessão dessa pessoa **e os tokens que ela criou** deixam de valer na hora. Pelo mesmo motivo, desligar o Google invalida os tokens criados por quem entrou com o Google (crie de novo entrando como administrador). Trocar a senha do administrador também encerra as sessões antigas dele; os tokens criados pelo administrador continuam valendo até serem revogados.
+
+**Se o bloco `google` estiver incompleto** (falta client id, secret, redirect, lista de e-mails ou a chave de sessão tem menos de 16 caracteres), o LiteNVR **não para**: registra um aviso no log, desliga só o Google e continua com o login do administrador. Se os pods do `existingSecret` não tiverem `SESSION_KEY` e `GOOGLE_*`, adicione essas chaves ao Secret. No Helm, `auth.google.clientId` e `clientSecret` vão para o **Secret**; `auth.google.allowedEmails` e `redirectUrl` vão para o **ConfigMap**; a chave de sessão é gerada e preservada entre `helm upgrade`.
+
+**Deploy com o arquivo `.env`:** crie na raiz (ele é ignorado pelo git) um `.env` com `PUBLIC_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_ALLOW_LIST` (e-mails separados por vírgula) e rode `IMAGE_TAG=sha-<commit> bash deploy/deploy.sh` (com `DRY_RUN=1` ele só confere o que seria aplicado). O script não coloca o secret na linha de comando, mas o Helm guarda os valores informados no Secret da própria release.
+
+### HTTPS no ingress (certificado em um Secret)
+
+```bash
+openssl req -x509 -nodes -newkey rsa:2048 -days 825 -keyout tls.key -out tls.crt \
+  -subj "/CN=nvr.aries.lan.net" -addext "subjectAltName=DNS:nvr.aries.lan.net"
+kubectl -n cameras create secret tls nvr-litenvr-tls --cert=tls.crt --key=tls.key
+helm upgrade nvr charts/litenvr -n cameras --reuse-values \
+  --set 'ingress.tls[0].secretName=nvr-litenvr-tls' --set 'ingress.tls[0].hosts[0]=nvr.aries.lan.net'
+```
+
+Com um certificado autoassinado o navegador avisa até você confiar nele (a renovação é manual); um certificado de uma autoridade que seus aparelhos já confiam evita o aviso. A integração do Home Assistant não depende disso: ela fala com o Service interno, em HTTP, usando um token.
 
 ## Home Assistant
 
