@@ -55,9 +55,9 @@ export interface CameraView extends Omit<CameraInput, 'password'> {
 }
 
 export interface Segment { file: string; start: string; end: string; size: number; recording: boolean; motion: boolean }
-export interface MotionEvent { start: string; end: string; kind: 'motion' | 'sem_analise'; peak?: number }
+export interface MotionEvent { start: string; end: string; kind: 'motion' | 'no_analysis'; peak?: number }
 export interface FoundDevice { ip: string; ports: number[]; onvif?: string; name?: string; model?: string; configured?: string }
-export interface StreamCandidate { label: string; url: string; source: 'onvif' | 'modelo' | 'manual'; width?: number; height?: number; codec?: string }
+export interface StreamCandidate { label: string; url: string; source: 'onvif' | 'model' | 'manual'; width?: number; height?: number; codec?: string }
 export interface StreamsResult { manufacturer?: string; model?: string; onvif_error?: string; streams: StreamCandidate[] }
 export interface TestResult { ok: boolean; error?: string; codec?: string; width?: number; height?: number; image?: string }
 export interface Info {
