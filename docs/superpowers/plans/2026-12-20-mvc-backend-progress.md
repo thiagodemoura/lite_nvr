@@ -2,7 +2,7 @@
 
 Spec: `docs/superpowers/specs/2026-12-20-mvc-backend-design.md`. One line per finished stage.
 
-- [ ] 0 route-table test in `main`
+- [x] 0 route-table test in `main` (routes_test.go)
 - [ ] 1 `models`
 - [ ] 2 `config`
 - [ ] 3 `services`
