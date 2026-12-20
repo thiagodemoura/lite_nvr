@@ -161,7 +161,20 @@ integration fail with `invalid_auth`.
   antd optional).
 - Cookie lifetime and `last_used_at` throttle values (defaults above are my call).
 
-## Open item for the owner
+## HTTPS (decided by the owner)
 
-How HTTPS will be provided on `nvr.aries.lan.net` (see Constraints). The code
-can ship without it; Google sign-in cannot be used until it exists.
+HTTPS comes from a certificate secret on the ingress, the same pattern `meu-rh`
+already uses on this cluster (`kubernetes.io/tls` secret, `ingress.tls` entry,
+Traefik `router.tls` annotation). No new cluster components.
+
+- The chart already has `ingress.tls: []`; the work is to wire it to set
+  `spec.tls` and the Traefik `router.tls: "true"` annotation, and to document it.
+- Ops step at rollout (not app code): create a certificate for
+  `nvr.aries.lan.net` (SAN = that host) with `openssl`, store it as secret
+  `nvr-litenvr-tls` in `cameras`, set `ingress.tls` to use it, and set the Google
+  redirect URL to `https://nvr.aries.lan.net/auth/google/callback`.
+- A self-signed certificate means the browser shows a warning until the cert is
+  trusted on the user's devices; Google's redirect still works once accepted.
+  A certificate from a CA the devices trust avoids that. Rotation is manual.
+- The Home Assistant integration keeps using the in-cluster HTTP address with a
+  token, so it does not depend on the certificate.
