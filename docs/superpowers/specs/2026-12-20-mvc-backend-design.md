@@ -6,8 +6,8 @@
 O backend é um único pacote `main` com ~5 mil linhas. `web.go` mistura rotas, middleware de autenticação,
 handlers e formatação de resposta. Os próximos requisitos (formatos de gravação, gravar por detecção/alerta/
 demanda/agenda) vão tocar a câmera, o armazenamento e a API ao mesmo tempo; precisam de lugares claros para
-entrar. O dono pediu: **um controller por recurso** (`/api/cameras` → `CameraController`,
-`/api/alarm` → `AlarmController`, e assim por diante).
+entrar. O dono pediu: **um controller por prefixo de rota** (`/api/cameras` → `CameraController`,
+`/api/backup` → `BackupController`, `/api/restore` → `RestoreController`, e assim por diante).
 
 ## Metas / fora de escopo
 - Mesma API, mesmas respostas, mesmo comportamento. Binário único, mesmo `Dockerfile`/chart/CI (ajustes mínimos).
@@ -39,19 +39,28 @@ backend/
 Regra de dependência: `controllers → services → models`; `views` só formata; `models` não importa ninguém.
 Controllers não falam com o banco nem com o FFmpeg diretamente.
 
-## Controllers (um por recurso)
-| Controller | Rotas |
-|---|---|
-| `CameraController` | `GET/POST /api/cameras`, `GET /api/cameras/:name/config`, `PUT/DELETE /api/cameras/:name`, `POST /api/cameras/:name/:flag` |
-| `RecordingController` | `GET …/recordings`, `…/events`, `…/snapshots`, `GET /media/:name/:file` |
-| `LiveController` | `GET …/live.mjpg`, `GET …/snapshot.jpg`, `POST …/snapshot` |
-| `AlarmController` | `POST /api/alarm` |
-| `StatusController` | `GET /api/status`, `GET /healthz` |
-| `InfoController` | `GET /api/info` |
-| `DiscoveryController` | `/api/discovery/*` |
-| `BackupController` | `GET /api/backup`, `GET /api/backup.db`, `POST /api/restore` |
-| `AuthController` | `/auth/*`, `/login/oauth2/*`, `GET /api/auth/me` |
-| `TokenController` | `/api/tokens` |
+## Controllers (um por prefixo de rota)
+Regra decidida pelo dono: **o controller é definido pelo primeiro segmento da rota** (depois de `/api`). Tudo que começa
+com `/api/cameras` fica no `CameraController`, `/api/backup` no `BackupController`, `/api/restore` no `RestoreController`.
+Não há controllers extras para subtemas (gravações, ao vivo): são ações do `CameraController`.
+
+| Prefixo | Controller | Ações (método = verbo) |
+|---|---|---|
+| `/api/cameras` | `CameraController` | `List`, `Create`, `Config`, `Update`, `Delete`, `SetFlag`, `Live`, `Snapshot`, `SaveSnapshot`, `Recordings`, `Events`, `Snapshots` |
+| `/media` | `MediaController` | `Serve` (`/media/:name/:file`, `/media/:name/snapshots/:file`) |
+| `/api/alarm` | `AlarmController` | `Set` |
+| `/api/backup`, `/api/backup.db` | `BackupController` | `Export`, `ExportDB` |
+| `/api/restore` | `RestoreController` | `Restore` |
+| `/api/discovery` | `DiscoveryController` | `Defaults`, `Scan`, `Streams`, `Test` |
+| `/api/status` | `StatusController` | `Show` |
+| `/api/info` | `InfoController` | `Show` |
+| `/healthz` | `HealthController` | `Check` |
+| `/api/tokens` | `TokenController` | `List`, `Create`, `Delete` |
+| `/auth`, `/login/oauth2`, `/api/auth` | `AuthController` | `Methods`, `Me`, `AdminLogin`, `Logout`, `GoogleLogin`, `GoogleCallback` |
+
+Os nomes das ações são verbos (`List`, `Create`, `Update`, `Delete`...), um método por rota; os arquivos seguem
+`controllers/camera.go`, `controllers/backup.go` etc. O `CameraController` fica grande por regra; se necessário
+divide-se em vários arquivos do mesmo controller (`camera_stream.go`, `camera_recordings.go`), sem criar outro tipo.
 
 ## Como migrar sem quebrar
 Em etapas, cada uma compila e passa `go test ./...` antes da seguinte; commits pequenos numa só branch/PR:
@@ -67,4 +76,4 @@ Verificação final: suíte completa, `go vet`, `gofmt`, comparar `openapi.yaml`
 
 ## Decisões minhas (podem ser trocadas)
 - Nomes de pacote em inglês; mensagens ao usuário continuam em português como hoje.
-- `internal/` para impedir uso externo; nomes dos controllers acima, com `RecordingController` e `LiveController` separados do `CameraController` para não virar um controller gigante.
+- `internal/` para impedir uso externo; nomes dos controllers acima, um por prefixo de rota; o `CameraController` concentra tudo sob `/api/cameras`, como pedido.
