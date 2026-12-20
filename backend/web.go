@@ -33,11 +33,12 @@ var openapiYAML []byte
 var mediaRe = regexp.MustCompile(`^\d{8}-\d{6}\.(mp4|jpg)$`)
 
 type server struct {
-	cfg   *Config
-	reg   *Registry
-	alarm *Alarm
-	store *Store
-	auth  *authenticator
+	cfg    *Config
+	reg    *Registry
+	alarm  *Alarm
+	store  *Store
+	auth   *authenticator
+	google *googleAuth
 }
 
 func page(ctype string, body []byte) http.HandlerFunc {
@@ -94,6 +95,11 @@ func newServer(cfg *Config, reg *Registry, alarm *Alarm, store *Store) http.Hand
 		router.Handle(method, path, ginHandler(h))
 	}
 	handle(http.MethodGet, "/docs", page("text/html; charset=utf-8", docsHTML))
+	if cfg.Auth != nil && cfg.Auth.Google != nil {
+		s.google = newGoogleAuth(cfg.Auth.Google)
+		handle(http.MethodGet, "/auth/google/login", s.googleLogin)
+		handle(http.MethodGet, "/login/oauth2/code/google", s.googleCallback)
+	}
 	handle(http.MethodGet, "/auth/methods", s.authMethods)
 	handle(http.MethodGet, "/api/auth/me", s.authMe)
 	handle(http.MethodPost, "/auth/admin", s.adminLogin)
