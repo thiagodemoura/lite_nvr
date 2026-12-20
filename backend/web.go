@@ -438,7 +438,7 @@ func (s *server) view(rec CameraRecord) CameraView {
 
 func (s *server) info(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{
-		"version": version, "data_dir": s.cfg.DataDir, "recordings_dir": s.cfg.RecordingsDir,
+		"version": version, "commit": commit, "data_dir": s.cfg.DataDir, "recordings_dir": s.cfg.RecordingsDir,
 		"db_path": s.cfg.DBPath, "record_default": s.cfg.RecordDefault, "retention_days": s.cfg.RetentionDays,
 		"max_disk_gb": s.cfg.MaxDiskGB, "mqtt": s.cfg.MQTT != nil, "auth": s.cfg.Auth != nil,
 	})

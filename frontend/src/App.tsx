@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, AlarmState, AuthMe, CameraStatus, UNAUTHORIZED_EVENT } from './api'
+import { api, AlarmState, AuthMe, CameraStatus, Info, UNAUTHORIZED_EVENT } from './api'
 import { LoginPage } from './components/LoginPage'
 import { CamerasPage } from './pages/Cameras'
 import { HistoryPage } from './pages/History'
@@ -41,6 +41,8 @@ function Main({ me, onLogout }: { me: AuthMe; onLogout: () => void }) {
   const { language, setLanguage, t } = useI18n()
   const hash = useHash()
   const live = useLive()
+  const [info, setInfo] = useState<Info | null>(null)
+  useEffect(() => { api.info().then(setInfo).catch(() => {}) }, [])
   const [path, query] = hash.split('?')
   const parts = path.split('/').filter(Boolean)
 
@@ -93,6 +95,7 @@ function Main({ me, onLogout }: { me: AuthMe; onLogout: () => void }) {
       </header>
       {live.offline && <div className="page"><div className="msg bad">{t('app.litenvrIsOfflineRetrying')}</div></div>}
       {page}
+      {info && <footer className="foot">LiteNVR v{info.version}{info.commit && ` · ${info.commit.slice(0, 7)}`}</footer>}
     </>
   )
 }
