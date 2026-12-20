@@ -8,7 +8,7 @@ metadata:
 spec:
   replicas: 1
   strategy:
-    type: Recreate   # um único gravador por volume
+    type: Recreate   # a single recorder per volume
   selector:
     matchLabels:
       app.kubernetes.io/name: litenvr
@@ -31,7 +31,7 @@ spec:
         runAsGroup: 1000
         runAsNonRoot: true
         fsGroup: 1000
-      terminationGracePeriodSeconds: 20   # tempo para fechar os MP4
+      terminationGracePeriodSeconds: 20   # time to close the MP4 files
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}

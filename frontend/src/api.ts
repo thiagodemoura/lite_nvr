@@ -1,4 +1,4 @@
-// Cliente da API do LiteNVR (mesmos tipos do openapi.yaml).
+// LiteNVR API client (same types as openapi.yaml).
 
 export type AlarmState = 'disarmed' | 'armed_away' | 'armed_home' | 'triggered'
 export type Flag = 'enabled' | 'record' | 'motion_detection' | 'alerts'
@@ -73,9 +73,9 @@ export interface TokenInfo {
 
 export const UNAUTHORIZED_EVENT = 'litenvr:unauthorized'
 
-// quiet: um 401 aqui é uma resposta normal (ex.: senha errada), não "sessão perdida".
+// quiet: a 401 here is a normal answer (e.g. wrong password), not a "lost session".
 async function req<T>(method: string, url: string, body?: unknown, quiet = false): Promise<T> {
-  // Todo comando leva Content-Type JSON (o servidor exige, contra CSRF), mesmo o DELETE sem corpo.
+  // Every command carries a JSON Content-Type (the server requires it, against CSRF), even a DELETE with no body.
   const r = await fetch(url, {
     method,
     headers: method !== 'GET' ? { 'Content-Type': 'application/json' } : undefined,

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// O rodapé da tela mostra versão e commit; o commit vem do build (-ldflags -X main.commit=...).
+// The UI footer shows the version and commit; the commit comes from the build (-ldflags -X main.commit=...).
 func TestInfoReportsVersionAndBuildCommit(t *testing.T) {
 	old := commit
 	commit = "abc1234"

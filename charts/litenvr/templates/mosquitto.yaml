@@ -46,7 +46,7 @@ spec:
         runAsNonRoot: true
         fsGroup: 1883
       initContainers:
-        # gera o arquivo de senhas (com hash) a partir do Secret
+        # generates the (hashed) password file from the Secret
         - name: passwd
           image: "{{ .Values.mqtt.image.repository }}:{{ .Values.mqtt.image.tag }}"
           imagePullPolicy: {{ .Values.mqtt.image.pullPolicy }}

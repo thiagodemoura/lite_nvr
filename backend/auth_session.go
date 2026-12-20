@@ -11,14 +11,14 @@ import (
 
 var b64 = base64.RawURLEncoding
 
-// signValue devolve base64url(payload) + "." + base64url(HMAC-SHA256).
+// signValue returns base64url(payload) + "." + base64url(HMAC-SHA256).
 func signValue(key, payload []byte) string {
 	mac := hmac.New(sha256.New, key)
 	mac.Write(payload)
 	return b64.EncodeToString(payload) + "." + b64.EncodeToString(mac.Sum(nil))
 }
 
-// verifyValue confere a assinatura (comparação em tempo constante) e devolve o payload.
+// verifyValue checks the signature (constant-time comparison) and returns the payload.
 func verifyValue(key []byte, value string) ([]byte, bool) {
 	parts := strings.Split(value, ".")
 	if len(parts) != 2 {
@@ -41,9 +41,9 @@ func verifyValue(key []byte, value string) ([]byte, bool) {
 }
 
 type sessionClaims struct {
-	Sub    string `json:"sub"`    // e-mail (google) ou "admin"
+	Sub    string `json:"sub"`    // e-mail (google) or "admin"
 	Method string `json:"method"` // "google" | "admin"
-	Exp    int64  `json:"exp"`    // unix, segundos
+	Exp    int64  `json:"exp"`    // unix, seconds
 }
 
 func newSession(key []byte, sub, method string, exp time.Time) string {

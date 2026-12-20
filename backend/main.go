@@ -1,6 +1,6 @@
-// LiteNVR: gravador de câmeras leve, em um único binário.
-// Usa Gin para HTTP, SQLite para persistência e FFmpeg para copiar vídeo
-// (sem recodificar) e gerar quadros pequenos de análise.
+// LiteNVR: a lightweight camera recorder in a single binary.
+// It uses Gin for HTTP, SQLite for persistence and FFmpeg to copy video
+// (without re-encoding) and to produce small frames for analysis.
 package main
 
 import (
@@ -27,9 +27,9 @@ import (
 
 type Config struct {
 	Listen         string         `json:"listen"`
-	DataDir        string         `json:"data_dir"`       // banco, fotos e eventos
-	RecordingsDir  string         `json:"recordings_dir"` // gravações (padrão: data_dir)
-	DBPath         string         `json:"db_path"`        // padrão: data_dir/litenvr.db
+	DataDir        string         `json:"data_dir"`       // database, photos and events
+	RecordingsDir  string         `json:"recordings_dir"` // recordings (default: data_dir)
+	DBPath         string         `json:"db_path"`        // default: data_dir/litenvr.db
 	FFmpeg         string         `json:"ffmpeg"`
 	RetentionDays  int            `json:"retention_days"`
 	MaxDiskGB      float64        `json:"max_disk_gb"`
@@ -39,44 +39,44 @@ type Config struct {
 	MQTT           *MQTTConfig    `json:"mqtt"`
 	Cameras        []CameraConfig `json:"cameras"`
 
-	RecordDefault bool `json:"-"` // vem da flag -record
+	RecordDefault bool `json:"-"` // comes from the -record flag
 }
 
 type AuthConfig struct {
 	User       string        `json:"user"`
 	Password   string        `json:"password"`
-	SessionKey string        `json:"session_key"` // assina o cookie de sessão; vazio = chave aleatória a cada partida
-	Google     *GoogleConfig `json:"google"`      // login com Google (opcional)
+	SessionKey string        `json:"session_key"` // signs the session cookie; empty = a random key on every start
+	Google     *GoogleConfig `json:"google"`      // Google sign-in (optional)
 }
 
-// GoogleConfig liga o login com Google. Só e-mails da lista entram.
+// GoogleConfig turns on Google sign-in. Only e-mails on the list get in.
 type GoogleConfig struct {
 	ClientID      string   `json:"client_id"`
 	ClientSecret  string   `json:"client_secret"`
-	RedirectURL   string   `json:"redirect_url"` // <endereço público>/login/oauth2/code/google
+	RedirectURL   string   `json:"redirect_url"` // <public address>/login/oauth2/code/google
 	AllowedEmails []string `json:"allowed_emails"`
-	Issuer        string   `json:"issuer"` // vazio = https://accounts.google.com (existe para testes)
+	Issuer        string   `json:"issuer"` // empty = https://accounts.google.com (exists for tests)
 }
 
 type MQTTConfig struct {
-	Host            string `json:"host"` // ex.: mosquitto:1883
+	Host            string `json:"host"` // e.g. mosquitto:1883
 	User            string `json:"user"`
 	Password        string `json:"password"`
-	Prefix          string `json:"prefix"`           // padrão: litenvr
-	DiscoveryPrefix string `json:"discovery_prefix"` // padrão: homeassistant
+	Prefix          string `json:"prefix"`           // default: litenvr
+	DiscoveryPrefix string `json:"discovery_prefix"` // default: homeassistant
 }
 
 type CameraConfig struct {
-	Name        string       `json:"name"`         // id curto: sala, varanda...
-	Title       string       `json:"title"`        // nome exibido
-	RecordURL   string       `json:"record_url"`   // fluxo principal (gravação), sem usuário/senha
-	SubURL      string       `json:"sub_url"`      // fluxo secundário (ao vivo e movimento)
-	Username    string       `json:"username"`     // usuário da câmera
-	Password    string       `json:"password"`     // senha / chave de acesso
-	StoragePath string       `json:"storage_path"` // pasta própria das gravações (opcional)
-	RecordMode  string       `json:"record_mode"`  // motion | continuous (quando a gravação estiver ligada)
-	Audio       bool         `json:"audio"`        // grava áudio (converte para AAC, gasta CPU)
-	Alerts      *bool        `json:"alerts"`       // movimento dispara o alarme quando armado (padrão: sim)
+	Name        string       `json:"name"`         // short id: sala, varanda...
+	Title       string       `json:"title"`        // display name
+	RecordURL   string       `json:"record_url"`   // main stream (recording), without username/password
+	SubURL      string       `json:"sub_url"`      // secondary stream (live view and motion)
+	Username    string       `json:"username"`     // camera username
+	Password    string       `json:"password"`     // password / access key
+	StoragePath string       `json:"storage_path"` // the recordings' own folder (optional)
+	RecordMode  string       `json:"record_mode"`  // motion | continuous (when recording is on)
+	Audio       bool         `json:"audio"`        // records audio (converts to AAC, uses CPU)
+	Alerts      *bool        `json:"alerts"`       // motion triggers the alarm when armed (default: yes)
 	LiveFPS     int          `json:"live_fps"`
 	LiveWidth   int          `json:"live_width"`
 	Motion      MotionConfig `json:"motion"`
@@ -84,16 +84,16 @@ type CameraConfig struct {
 
 type MotionConfig struct {
 	Enabled      *bool   `json:"enabled"`
-	ThresholdPct float64 `json:"threshold_pct"` // % da imagem que precisa mudar
-	PixelDiff    int     `json:"pixel_diff"`    // diferença mínima por pixel (0-255)
-	HoldSeconds  int     `json:"hold_seconds"`  // tempo sem movimento para encerrar o evento
-	PreSeconds   int     `json:"pre_seconds"`   // margem mantida antes do evento
-	PostSeconds  int     `json:"post_seconds"`  // margem mantida depois do evento
+	ThresholdPct float64 `json:"threshold_pct"` // % of the image that must change
+	PixelDiff    int     `json:"pixel_diff"`    // minimum difference per pixel (0-255)
+	HoldSeconds  int     `json:"hold_seconds"`  // time without motion to end the event
+	PreSeconds   int     `json:"pre_seconds"`   // margin kept before the event
+	PostSeconds  int     `json:"post_seconds"`  // margin kept after the event
 }
 
 const version = "0.2.0"
 
-// commit é preenchido no build (-ldflags "-X main.commit=<sha>"); vazio em builds locais.
+// commit is filled in at build time (-ldflags "-X main.commit=<sha>"); empty in local builds.
 var commit = ""
 
 var nameRe = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
@@ -132,19 +132,19 @@ func loadConfig(path string) (*Config, error) {
 	def(&c.RetentionDays, 7)
 	def(&c.SegmentSeconds, 300)
 	def(&c.CleanupSeconds, 120)
-	// Senhas e URLs aceitam ${VARIAVEL}, para vir de um Secret do Kubernetes.
+	// Passwords and URLs accept ${VARIABLE}, so they can come from a Kubernetes Secret.
 	if c.Auth != nil {
 		c.Auth.User = os.ExpandEnv(c.Auth.User)
 		c.Auth.Password = os.ExpandEnv(c.Auth.Password)
 		if c.Auth.User == "" || c.Auth.Password == "" {
-			// login configurado mas sem senha (ex.: variável não definida): melhor parar do que abrir sem senha
+			// sign-in configured but without a password (e.g. an undefined variable): better to stop than to open without a password
 			return nil, errors.New("auth: usuário ou senha vazios (a variável de ambiente da senha está definida?); remova o bloco auth para rodar sem login")
 		}
 		c.Auth.SessionKey = os.ExpandEnv(c.Auth.SessionKey)
 		if g := c.Auth.Google; g != nil {
 			g.ClientID = os.ExpandEnv(g.ClientID)
 			g.ClientSecret = os.ExpandEnv(g.ClientSecret)
-			// Google mal configurado desliga só o Google: o login do administrador nunca fica de fora.
+			// A misconfigured Google turns off only Google: the administrator login is never left out.
 			switch {
 			case g.ClientID == "" || g.ClientSecret == "" || g.RedirectURL == "" || len(g.AllowedEmails) == 0:
 				log.Print("auth.google IGNORADO: client_id, client_secret, redirect_url e allowed_emails são obrigatórios (as variáveis estão definidas?); só o login do administrador está ativo")
@@ -200,7 +200,7 @@ func validURL(u string) bool {
 	return false
 }
 
-// normalizeCamera valida a câmera e preenche os valores padrão.
+// normalizeCamera validates the camera and fills in the defaults.
 func normalizeCamera(cam *CameraConfig) error {
 	def := func(v *int, d int) {
 		if *v <= 0 {
@@ -211,7 +211,7 @@ func normalizeCamera(cam *CameraConfig) error {
 		return fmt.Errorf("nome de câmera inválido %q (use a-z, 0-9, _ ou -)", cam.Name)
 	}
 	cam.RecordURL, cam.SubURL = strings.TrimSpace(cam.RecordURL), strings.TrimSpace(cam.SubURL)
-	// usuário e senha ficam em campos próprios, não dentro da URL
+	// username and password live in their own fields, not inside the URL
 	for _, u := range []*string{&cam.RecordURL, &cam.SubURL} {
 		if clean, user, pass := splitCreds(*u); user != "" || pass != "" {
 			*u = clean
@@ -368,7 +368,7 @@ func main() {
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Printf("erro no servidor web: %v", err)
 			exitCode.Store(1)
-			stop() // encerra tudo com calma (fecha os MP4) em vez de sair na hora
+			stop() // shuts everything down gracefully (closes the MP4 files) instead of exiting at once
 		}
 	}()
 

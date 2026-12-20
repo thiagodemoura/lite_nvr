@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useI18n } from '../i18n'
 
-// Data e hora atuais sobre o vídeo ao vivo (relógio do navegador; não é gravada no vídeo).
+// Current date and time over the live video (browser clock; it is not recorded into the video).
 export function NowStamp() {
   const { locale } = useI18n()
   const [now, setNow] = useState(() => Date.now())

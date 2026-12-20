@@ -18,12 +18,12 @@ import (
 	"time"
 )
 
-// Tamanho do quadro usado para detectar movimento (cinza, 1 byte por pixel).
+// Size of the frame used to detect motion (grayscale, 1 byte per pixel).
 const motionW, motionH = 80, 45
 
 type Hooks struct {
-	Motion  func(c *Camera, on bool) // início/fim de movimento
-	Changed func(c *Camera)          // qualquer outra mudança de estado
+	Motion  func(c *Camera, on bool) // motion start/end
+	Changed func(c *Camera)          // any other state change
 }
 
 type Camera struct {
@@ -34,12 +34,12 @@ type Camera struct {
 	hooks  Hooks
 
 	mu sync.Mutex
-	// controles (equivalentes aos do Agent DVR)
-	enabled  bool // câmera ligada (desligada = nada roda: privacidade)
-	recordOn bool // gravação ligada
-	motionOn bool // detecção de movimento ligada
-	alertsOn bool // movimento dispara o alarme quando armado
-	// estado
+	// controls (equivalent to Agent DVR's)
+	enabled  bool // camera on (off = nothing runs: privacy)
+	recordOn bool // recording on
+	motionOn bool // motion detection on
+	alertsOn bool // motion triggers the alarm when armed
+	// state
 	recOnline   bool
 	recErr      string
 	anaOnline   bool
@@ -50,7 +50,7 @@ type Camera struct {
 	lastMotion  time.Time
 	lastSeen    time.Time
 	hits        int
-	blindSince  time.Time // sem detecção desde (não apaga vídeo desse período)
+	blindSince  time.Time // no detection since (video from this period is not deleted)
 	jpeg        []byte
 	jpegAt      time.Time
 	subs        map[chan []byte]struct{}
@@ -61,8 +61,8 @@ type Camera struct {
 	evMu        sync.Mutex
 
 	source  string                     // ui | config
-	persist func(flag string, on bool) // salva o controle no banco
-	stop    context.CancelFunc         // para esta câmera
+	persist func(flag string, on bool) // saves the control in the database
+	stop    context.CancelFunc         // stops this camera
 	wg      sync.WaitGroup
 }
 
@@ -96,8 +96,8 @@ func newCamera(rec CameraRecord, dir, ffmpeg string, segSec int, hooks Hooks) *C
 		recWake: make(chan struct{}, 1), anaWake: make(chan struct{}, 1)}
 }
 
-// effectiveURL monta a URL com usuário e senha. Nas câmeras do arquivo de
-// configuração, ${VARIAVEL} é trocada pelo valor da variável de ambiente.
+// effectiveURL builds the URL with the username and password. For cameras from the
+// config file, ${VARIABLE} is replaced by the value of the environment variable.
 func (c *Camera) effectiveURL(raw string) string {
 	user, pass := c.cfg.Username, c.cfg.Password
 	if c.source == "config" {
@@ -130,8 +130,8 @@ func (c *Camera) Start(ctx context.Context, wg *sync.WaitGroup) {
 	}()
 }
 
-// controlLoop roda o processo enquanto ele estiver ligado, reiniciando com
-// espera crescente (2 s até 1 min) se cair. wantLocked e setCancel rodam com c.mu travado.
+// controlLoop runs the process while it is switched on, restarting it with a
+// growing wait (2 s up to 1 min) if it dies. wantLocked and setCancel run with c.mu held.
 func (c *Camera) controlLoop(ctx context.Context, label string, wake chan struct{},
 	wantLocked func() bool, setCancel func(context.CancelFunc), once func(context.Context) error) {
 	backoff := 2 * time.Second
@@ -181,7 +181,7 @@ func (c *Camera) controlLoop(ctx context.Context, label string, wake chan struct
 	}
 }
 
-// SetFlag liga ou desliga um controle: enabled, record, motion_detection ou alerts.
+// SetFlag turns a control on or off: enabled, record, motion_detection or alerts.
 func (c *Camera) SetFlag(name string, on bool) error {
 	c.mu.Lock()
 	switch name {
@@ -241,10 +241,10 @@ func inputArgs(url string) []string {
 
 func (c *Camera) command(ctx context.Context, args []string, stderr io.Writer) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, c.ffmpeg, args...)
-	// SIGINT faz o FFmpeg fechar o MP4 corretamente antes de sair.
+	// SIGINT makes FFmpeg close the MP4 properly before exiting.
 	cmd.Cancel = func() error {
 		if err := cmd.Process.Signal(os.Interrupt); err != nil {
-			return cmd.Process.Kill() // Windows não aceita SIGINT em processos filhos
+			return cmd.Process.Kill() // Windows does not accept SIGINT for child processes
 		}
 		return nil
 	}
@@ -254,7 +254,7 @@ func (c *Camera) command(ctx context.Context, args []string, stderr io.Writer) *
 	return cmd
 }
 
-// ---------- gravação ----------
+// ---------- recording ----------
 
 func (c *Camera) recordOnce(ctx context.Context) error {
 	if err := os.MkdirAll(c.dir, 0o755); err != nil {
@@ -283,7 +283,7 @@ func (c *Camera) recordOnce(ctx context.Context) error {
 	started := time.Now()
 	c.setRec(true, "")
 	done := make(chan struct{})
-	go func() { // vigia: se o arquivo parar de crescer, reinicia
+	go func() { // watchdog: restarts if the file stops growing
 		t := time.NewTicker(15 * time.Second)
 		defer t.Stop()
 		for {
@@ -322,7 +322,7 @@ func newestMtime(dir string) time.Time {
 	return newest
 }
 
-// ---------- análise: movimento + imagem ao vivo, num único FFmpeg ----------
+// ---------- analysis: motion + live image, in a single FFmpeg ----------
 
 func (c *Camera) analyzeOnce(ctx context.Context) error {
 	args := inputArgs(c.subURL())
@@ -345,7 +345,7 @@ func (c *Camera) analyzeOnce(ctx context.Context) error {
 		return err
 	}
 	defer pr.Close()
-	cmd.ExtraFiles = []*os.File{pw} // vira o descritor 3 (pipe:3) no FFmpeg
+	cmd.ExtraFiles = []*os.File{pw} // becomes descriptor 3 (pipe:3) in FFmpeg
 	if err := cmd.Start(); err != nil {
 		pw.Close()
 		return err
@@ -390,7 +390,7 @@ func (c *Camera) analyzeOnce(ctx context.Context) error {
 			}
 		}
 		ratio, lighting := md.feed(frame)
-		if n > 4 && c.MotionEnabled() { // ignora os primeiros quadros (câmera estabilizando)
+		if n > 4 && c.MotionEnabled() { // ignores the first frames (camera settling)
 			c.onRatio(ratio, lighting)
 		}
 	}
@@ -399,14 +399,14 @@ func (c *Camera) analyzeOnce(ctx context.Context) error {
 	c.mu.Lock()
 	userOff := !c.enabled
 	c.mu.Unlock()
-	if !userOff { // desligada de propósito não conta como "sem análise"
+	if !userOff { // switched off on purpose does not count as "not analyzed"
 		c.startBlind()
 	}
 	c.forceEndMotion()
 	return err
 }
 
-// readJPEGs separa o fluxo MJPEG em imagens JPEG (marcadores FFD8 ... FFD9).
+// readJPEGs splits the MJPEG stream into JPEG images (markers FFD8 ... FFD9).
 func readJPEGs(r io.Reader, fn func([]byte)) {
 	soi, eoi := []byte{0xFF, 0xD8}, []byte{0xFF, 0xD9}
 	buf := make([]byte, 0, 512<<10)
@@ -440,7 +440,7 @@ func readJPEGs(r io.Reader, fn func([]byte)) {
 	}
 }
 
-// motionDetector compara cada quadro com um fundo que se adapta devagar.
+// motionDetector compares each frame with a background that adapts slowly.
 type motionDetector struct {
 	bg      []float32
 	pixDiff float32
@@ -463,7 +463,7 @@ func (m *motionDetector) feed(f []byte) (ratio float64, lighting bool) {
 		m.bg[i] += 0.05 * d
 	}
 	ratio = float64(changed) * 100 / float64(len(f))
-	if ratio > 50 { // mudou quase tudo: luz acesa/apagada ou infravermelho ligando
+	if ratio > 50 { // almost everything changed: light switched on/off or infrared turning on
 		for i, v := range f {
 			m.bg[i] = float32(v)
 		}
@@ -483,7 +483,7 @@ func (c *Camera) onRatio(r float64, lighting bool) {
 	} else {
 		c.hits = 0
 	}
-	if c.hits >= 2 { // dois quadros seguidos, para evitar alarme por ruído
+	if c.hits >= 2 { // two frames in a row, to avoid alarms from noise
 		c.lastSeen, c.lastMotion = now, now
 		if !c.motion {
 			c.motion, c.motionStart, c.motionPeak, fire = true, now.Add(-time.Second), r, true
@@ -549,7 +549,7 @@ func (c *Camera) endBlind() {
 	}
 }
 
-// ---------- estado ----------
+// ---------- state ----------
 
 func (c *Camera) setRec(on bool, errMsg string) {
 	c.mu.Lock()
@@ -595,14 +595,14 @@ func (c *Camera) Status() CameraStatus {
 
 func (c *Camera) MotionEnabled() bool { c.mu.Lock(); defer c.mu.Unlock(); return c.motionOn }
 
-// Alerting: a câmera está ligada, com alertas ativos e vendo movimento agora.
+// Alerting: the camera is on, with alerts active and seeing motion right now.
 func (c *Camera) Alerting() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.enabled && c.alertsOn && c.motion
 }
 
-// ---------- imagem ao vivo e fotos ----------
+// ---------- live image and photos ----------
 
 func (c *Camera) setFrame(b []byte) {
 	c.mu.Lock()
@@ -610,7 +610,7 @@ func (c *Camera) setFrame(b []byte) {
 	for ch := range c.subs {
 		select {
 		case ch <- b:
-		default: // cliente lento: pula o quadro
+		default: // slow client: skip the frame
 		}
 	}
 	c.mu.Unlock()
@@ -625,7 +625,7 @@ func (c *Camera) Snapshot() []byte {
 	return c.jpeg
 }
 
-// SaveSnapshot grava a imagem atual em <câmera>/snapshots/.
+// SaveSnapshot writes the current image to <camera>/snapshots/.
 func (c *Camera) SaveSnapshot() (string, error) {
 	img := c.Snapshot()
 	if img == nil {
@@ -657,7 +657,7 @@ func (c *Camera) Unsubscribe(ch chan []byte) {
 	c.mu.Unlock()
 }
 
-// ---------- eventos (um arquivo JSON Lines por dia) ----------
+// ---------- events (one JSON Lines file per day) ----------
 
 func (c *Camera) eventFile(day time.Time) string {
 	return filepath.Join(c.dir, "events-"+day.Format("20060102")+".jsonl")
@@ -676,7 +676,7 @@ func (c *Camera) appendEvent(e Event) {
 	f.Write(append(b, '\n'))
 }
 
-// Events devolve os eventos que cruzam [from, to], incluindo os em andamento.
+// Events returns the events that overlap [from, to], including ongoing ones.
 func (c *Camera) Events(from, to time.Time) []Event {
 	var out []Event
 	c.evMu.Lock()
@@ -710,21 +710,21 @@ func dayStart(t time.Time) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, t.Location())
 }
 
-// ---------- utilidades ----------
+// ---------- utilities ----------
 
-// tailWriter guarda a última linha de erro do FFmpeg e registra no log.
+// tailWriter keeps FFmpeg's last error line and writes it to the log.
 type tailWriter struct {
 	label string
 	mu    sync.Mutex
 	last  string
 }
 
-// Avisos normais do decodificador quando a conexão começa no meio do vídeo.
+// Normal decoder warnings when the connection starts in the middle of the video.
 var noisy = []string{"non-existing PPS", "decode_slice_header", "no frame!", "Last message repeated",
 	"Missing reference picture", "error while decoding MB", "concealing", "corrupt decoded frame", "co located POCs"}
 
 func isNoise(line string) bool {
-	if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") { // prefixo solto, ex.: "[h264 @ 0x...]"
+	if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") { // stray prefix, e.g. "[h264 @ 0x...]"
 		return true
 	}
 	for _, n := range noisy {
@@ -759,7 +759,7 @@ func (t *tailWriter) reason(err error) string {
 	return "conexão encerrada"
 }
 
-// redact esconde usuário e senha de URLs antes de ir para o log ou para a API.
+// redact hides the username and password in URLs before they go to the log or the API.
 var credRe = regexp.MustCompile(`([a-z]+://)[^/@\s]+@`)
 
 func redact(s string) string { return credRe.ReplaceAllString(s, "${1}***@") }

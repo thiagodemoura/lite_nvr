@@ -8,13 +8,13 @@ type TestState = Record<string, TestResult | 'busy'>
 
 export function DiscoverPage({ onSaved }: { onSaved: () => void }) {
   const { t } = useI18n()
-  // 1. busca
+  // 1. search
   const [subnet, setSubnet] = useState('')
   const [scanning, setScanning] = useState(false)
   const [devices, setDevices] = useState<FoundDevice[] | null>(null)
   const [scanErr, setScanErr] = useState('')
   const [manualIp, setManualIp] = useState('')
-  // 2. acesso
+  // 2. access
   const [device, setDevice] = useState<FoundDevice | null>(null)
   const [user, setUser] = useState('admin')
   const [pass, setPass] = useState('')
@@ -26,7 +26,7 @@ export function DiscoverPage({ onSaved }: { onSaved: () => void }) {
   const [tests, setTests] = useState<TestState>({})
   const [main, setMain] = useState('')
   const [sub, setSub] = useState('')
-  // 3. salvar
+  // 3. save
   const [saved, setSaved] = useState('')
 
   useEffect(() => { api.discoveryDefaults().then(d => setSubnet(s => s || d.subnet)).catch(() => {}) }, [])
@@ -59,7 +59,7 @@ export function DiscoverPage({ onSaved }: { onSaved: () => void }) {
       const r = await api.test(url)
       setTests(t => ({ ...t, [url]: r }))
       if (r.ok) {
-        // primeiro que funciona vira o principal; o próximo diferente, o secundário
+        // the first one that works becomes the main stream; the next different one, the secondary
         setMain(m => m || url)
         setSub(s => s || (main && main !== url ? url : s))
       }

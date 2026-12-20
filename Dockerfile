@@ -1,4 +1,4 @@
-# 1) Frontend React -> web/dist
+# 1) React frontend -> web/dist
 FROM node:24-alpine AS web
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
@@ -6,7 +6,7 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-# 2) Binário Go com o frontend embutido e o SQLite estático (CGO + musl)
+# 2) Go binary with the embedded frontend and static SQLite (CGO + musl)
 FROM golang:1.24-alpine AS build
 RUN apk add --no-cache build-base
 WORKDIR /src
@@ -19,7 +19,7 @@ ARG COMMIT=""
 RUN CGO_ENABLED=1 go build -trimpath -tags "sqlite_omit_load_extension osusergo netgo" \
       -ldflags="-s -w -extldflags '-static' -X main.commit=${COMMIT}" -o /litenvr .
 
-# 3) Imagem final: Alpine + FFmpeg
+# 3) Final image: Alpine + FFmpeg
 FROM alpine:3.21
 RUN apk add --no-cache ffmpeg tzdata ca-certificates \
  && adduser -D -u 1000 litenvr \

@@ -1,10 +1,10 @@
 package main
 
-// Descoberta de câmeras na rede local:
-//   1. WS-Discovery (multicast ONVIF) e varredura da sub-rede na porta RTSP;
-//   2. consulta ONVIF (GetProfiles/GetStreamUri) com usuário e senha;
-//   3. modelos de URL conhecidos (Intelbras, Hikvision...) como alternativa;
-//   4. teste de uma URL capturando um quadro com o FFmpeg.
+// Camera discovery on the local network:
+//   1. WS-Discovery (ONVIF multicast) and a subnet scan on the RTSP port;
+//   2. an ONVIF query (GetProfiles/GetStreamUri) with username and password;
+//   3. known URL templates (Intelbras, Hikvision...) as a fallback;
+//   4. testing a URL by grabbing a frame with FFmpeg.
 
 import (
 	"bytes"
@@ -32,13 +32,13 @@ import (
 type FoundDevice struct {
 	IP         string `json:"ip"`
 	Ports      []int  `json:"ports"`
-	ONVIF      string `json:"onvif,omitempty"` // endereço do serviço ONVIF
+	ONVIF      string `json:"onvif,omitempty"` // address of the ONVIF service
 	Name       string `json:"name,omitempty"`
 	Model      string `json:"model,omitempty"`
-	Configured string `json:"configured,omitempty"` // nome da câmera, se já existe
+	Configured string `json:"configured,omitempty"` // camera name, if it already exists
 }
 
-// defaultSubnet sugere a sub-rede /24 da máquina (prefere 192.168.x.x).
+// defaultSubnet suggests the machine's /24 subnet (prefers 192.168.x.x).
 func defaultSubnet() string {
 	var best string
 	addrs, _ := net.InterfaceAddrs()
@@ -79,7 +79,7 @@ func hostsOf(cidr string) ([]net.IP, error) {
 	return out, nil
 }
 
-// Discover junta WS-Discovery e a varredura TCP da sub-rede.
+// Discover combines WS-Discovery and the TCP scan of the subnet.
 func Discover(ctx context.Context, subnet string) ([]FoundDevice, error) {
 	hosts, err := hostsOf(subnet)
 	if err != nil {
@@ -174,7 +174,7 @@ func wsDiscover(ctx context.Context, wait time.Duration) []FoundDevice {
 <e:Header><w:MessageID>uuid:` + uuid4() + `</w:MessageID><w:To e:mustUnderstand="true">urn:schemas-xmlsoap-org:ws:2005:04:discovery</w:To><w:Action e:mustUnderstand="true">http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe</w:Action></e:Header>
 <e:Body><d:Probe><d:Types>dn:NetworkVideoTransmitter</d:Types></d:Probe></e:Body></e:Envelope>`
 	dst := &net.UDPAddr{IP: net.IPv4(239, 255, 255, 250), Port: 3702}
-	for i := 0; i < 2; i++ { // UDP pode perder pacotes: envia duas vezes
+	for i := 0; i < 2; i++ { // UDP can lose packets: send twice
 		conn.WriteTo([]byte(probe), dst)
 	}
 	deadline := time.Now().Add(wait)
@@ -198,7 +198,7 @@ func wsDiscover(ctx context.Context, wait time.Duration) []FoundDevice {
 		seen[ua.IP.String()] = true
 		d := FoundDevice{IP: ua.IP.String()}
 		if m := xaddrRe.FindStringSubmatch(msg); m != nil {
-			for _, x := range strings.Fields(m[1]) { // prefere o endereço IPv4 que respondeu
+			for _, x := range strings.Fields(m[1]) { // prefers the IPv4 address that answered
 				if strings.Contains(x, d.IP) || d.ONVIF == "" {
 					d.ONVIF = x
 				}
@@ -304,7 +304,7 @@ func withCreds(raw, user, pass string) string {
 	if i < 0 {
 		return raw
 	}
-	// monta à mão para não reescrever o resto da URL (url.Parse mexe em caminhos com "?" e "&")
+	// builds it by hand so the rest of the URL is not rewritten (url.Parse mangles paths with "?" and "&")
 	return raw[:i+3] + url.UserPassword(user, pass).String() + "@" + raw[i+3:]
 }
 
@@ -356,7 +356,7 @@ func onvifStreams(ctx context.Context, deviceURL, user, pass string) (*StreamsRe
 	return res, nil
 }
 
-// modelos de URL conhecidos, usados quando o ONVIF não responde
+// known URL templates, used when ONVIF does not answer
 var urlTemplates = []struct{ Label, Path string }{
 	{"Intelbras iM / Dahua — principal", ":554/cam/realmonitor?channel=1&subtype=0"},
 	{"Intelbras iM / Dahua — secundário", ":554/cam/realmonitor?channel=1&subtype=1"},
@@ -391,7 +391,7 @@ func FindStreams(ctx context.Context, ip, onvifURL, user, pass string) *StreamsR
 	return res
 }
 
-// ---------- teste de URL ----------
+// ---------- URL test ----------
 
 type TestResult struct {
 	OK     bool   `json:"ok"`
@@ -449,7 +449,7 @@ func TestStream(ctx context.Context, ffmpeg, rawURL string) TestResult {
 	return res
 }
 
-// hostOf extrai o IP de uma URL de câmera (para marcar as já configuradas).
+// hostOf extracts the IP from a camera URL (to mark the ones already configured).
 func hostOf(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {

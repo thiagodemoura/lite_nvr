@@ -2,44 +2,44 @@
 # LiteNVR
 # ---------------------------------------------------------------------------
 image:
-  # Gere a imagem com: docker build -t <registro>/litenvr:0.1.0 . && docker push ...
+  # Build the image with: docker build -t <registry>/litenvr:0.1.0 . && docker push ...
   repository: litenvr
-  tag: ""            # padrão: appVersion do chart
+  tag: ""            # default: the chart's appVersion
   pullPolicy: IfNotPresent
 
-# Para imagem privada no ghcr.io: kubectl create secret docker-registry ghcr-pull ...
+# For a private image on ghcr.io: kubectl create secret docker-registry ghcr-pull ...
 imagePullSecrets: []
 #  - name: ghcr-pull
 
 timezone: America/Fortaleza
 
-# Gravação: por padrão NÃO grava. true = câmeras novas começam gravando (flag -record).
-# Ligar/desligar por câmera (tela ou Home Assistant) fica salvo no banco SQLite.
+# Recording: off by default. true = new cameras start out recording (the -record flag).
+# Turning it on/off per camera (UI or Home Assistant) is saved in the SQLite database.
 recording:
   enabled: false
-  mode: motion          # padrão das câmeras: motion | continuous
+  mode: motion          # default for cameras: motion | continuous
   retentionDays: 7
-  maxDiskGB: 0          # 0 = sem limite (use um valor menor que o volume)
+  maxDiskGB: 0          # 0 = no limit (use a value smaller than the volume)
   segmentSeconds: 300
 
-# Login da tela web e da API. O administrador (usuário e senha, HTTP Basic) sempre funciona, inclusive sem
-# internet. Senha vazia = gera uma aleatória. Além dele há tokens de acesso (criados na tela, para integrações
-# como o Home Assistant) e, opcionalmente, o login com Google.
+# Sign-in for the web UI and the API. The administrator (username and password, HTTP Basic) always works, even
+# without internet. An empty password = a random one is generated. Besides it there are access tokens (created
+# in the UI, for integrations such as Home Assistant) and, optionally, Google sign-in.
 auth:
   enabled: true
   username: admin
   password: ""
   google:
     enabled: false
-    clientId: ""        # vai para o Secret (GOOGLE_CLIENT_ID)
-    clientSecret: ""    # vai para o Secret (GOOGLE_CLIENT_SECRET)
-    # Endereço público + /login/oauth2/code/google. O Google exige HTTPS (veja ingress.tls).
-    redirectUrl: ""     # ex.: https://nvr.aries.lan.net/login/oauth2/code/google
-    allowedEmails: []   # só estes e-mails entram (ConfigMap)
+    clientId: ""        # goes to the Secret (GOOGLE_CLIENT_ID)
+    clientSecret: ""    # goes to the Secret (GOOGLE_CLIENT_SECRET)
+    # Public address + /login/oauth2/code/google. Google requires HTTPS (see ingress.tls).
+    redirectUrl: ""     # e.g. https://nvr.aries.lan.net/login/oauth2/code/google
+    allowedEmails: []   # only these e-mails get in (ConfigMap)
 
-# Câmeras fixas (opcional). Também dá para adicionar pela tela "Procurar câmeras";
-# essas ficam salvas no volume (cameras.json).
-# Use ${VARIAVEL} nas URLs para senhas que estão em cameraSecrets.
+# Fixed cameras (optional). You can also add cameras in the UI under "Find cameras";
+# those are saved on the volume (cameras.json).
+# Use ${VARIABLE} in the URLs for passwords kept in cameraSecrets.
 cameras: []
 #  - name: sala
 #    title: Sala
@@ -50,20 +50,20 @@ cameras: []
 #    record_url: "rtsp://admin:${QUARTO_KEY}@192.168.88.31/live/mpeg4"
 #    alerts: false
 
-# Senhas das câmeras, viram variáveis de ambiente (Secret).
+# Camera passwords; they become environment variables (Secret).
 cameraSecrets: {}
-#  SALA_KEY: "chave-de-acesso"
-#  QUARTO_KEY: "outra-chave"
+#  SALA_KEY: "access-key"
+#  QUARTO_KEY: "another-key"
 
-# Secret já existente com as chaves acima (e NVR_PASSWORD / MQTT_PASSWORD),
-# em vez de colocar senhas no values.
+# An existing Secret with the keys above (and NVR_PASSWORD / MQTT_PASSWORD),
+# instead of putting passwords in the values.
 existingSecret: ""
 
-# A busca ONVIF (multicast) só enxerga a rede de casa com hostNetwork.
-# A varredura da porta 554 funciona sem isso, se o pod alcança a rede das câmeras.
+# ONVIF (multicast) discovery sees the home network only with hostNetwork.
+# The port 554 scan works without it, if the pod can reach the cameras' network.
 hostNetwork: false
 
-# Volume de dados: banco SQLite (câmeras, senhas, controles), fotos e eventos. Pequeno.
+# Data volume: the SQLite database (cameras, passwords, controls), photos and events. Small.
 persistence:
   enabled: true
   storageClass: ""
@@ -71,16 +71,16 @@ persistence:
   accessMode: ReadWriteOnce
   existingClaim: ""
 
-# Volume das gravações (grande). Use UM destes: PVC novo, PVC existente ou pasta do nó.
+# Recordings volume (large). Use ONE of these: a new PVC, an existing PVC or a folder on the node.
 recordings:
-  mountPath: /recordings  # vira o recordings_dir do LiteNVR
+  mountPath: /recordings  # becomes LiteNVR's recordings_dir
   existingClaim: ""
-  hostPath: ""            # ex.: /mnt/hd/cameras (fixe o pod no nó com nodeSelector)
-  storageClass: ""        # evite volumes replicados (escrita constante)
+  hostPath: ""            # e.g. /mnt/hd/cameras (pin the pod to the node with nodeSelector)
+  storageClass: ""        # avoid replicated volumes (constant writes)
   size: 100Gi
   accessMode: ReadWriteOnce
 
-# Volumes extras, para câmeras com "pasta das gravações" própria (ex.: outro disco).
+# Extra volumes, for cameras with their own "recordings folder" (e.g. another disk).
 extraVolumes: []
 #  - name: hd2
 #    hostPath: { path: /mnt/hd2, type: Directory }
@@ -97,7 +97,7 @@ ingress:
   className: ""
   host: nvr.aries.lan.net
   annotations: {}
-  # HTTPS com um Secret kubernetes.io/tls já criado, por exemplo:
+  # HTTPS with an existing kubernetes.io/tls Secret, for example:
   # tls:
   #   - secretName: nvr-litenvr-tls
   #     hosts: [nvr.aries.lan.net]
@@ -115,23 +115,23 @@ tolerations: []
 affinity: {}
 
 # ---------------------------------------------------------------------------
-# MQTT (Mosquitto) — usado pelo LiteNVR e pelo Home Assistant
+# MQTT (Mosquitto) — used by LiteNVR and Home Assistant
 # ---------------------------------------------------------------------------
 mqtt:
-  # false = não instala o Mosquitto; use externalHost para um broker que você já tem
+  # false = do not install Mosquitto; use externalHost for a broker you already have
   enabled: true
-  externalHost: ""      # ex.: mosquitto.home.svc.cluster.local:1883
+  externalHost: ""      # e.g. mosquitto.home.svc.cluster.local:1883
   image:
     repository: eclipse-mosquitto
     tag: "2.0.20"
     pullPolicy: IfNotPresent
-  # Mesmo usuário para o LiteNVR e o Home Assistant. Senha vazia = gera uma aleatória.
+  # The same user for LiteNVR and Home Assistant. An empty password = a random one is generated.
   username: homeassistant
   password: ""
   topicPrefix: litenvr
   discoveryPrefix: homeassistant
   service:
-    type: ClusterIP     # LoadBalancer/NodePort se o Home Assistant estiver fora do cluster
+    type: ClusterIP     # LoadBalancer/NodePort if Home Assistant is outside the cluster
     port: 1883
   persistence:
     enabled: true

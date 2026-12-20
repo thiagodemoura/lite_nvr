@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Gera um kubeconfig só com a conta github-deployer (namespace cameras).
+# Generates a kubeconfig with only the github-deployer account (namespace cameras).
 #
-# Uso (com o seu kubeconfig de admin ativo):
+# Usage (with your admin kubeconfig active):
 #   KUBECONFIG=~/.kube/config-aries ./deploy/make-kubeconfig.sh > kubeconfig-github.yaml
-#   base64 -w0 kubeconfig-github.yaml     # cole o resultado no segredo KUBECONFIG_B64
+#   base64 -w0 kubeconfig-github.yaml     # paste the result into the KUBECONFIG_B64 secret
 #
-# SERVER: endereço da API vista pelo runner via Tailscale. Use o IP da LAN
-# (rota do subnet router), não um nome que só resolve dentro de casa.
+# SERVER: the API address as the runner sees it over Tailscale. Use the LAN IP
+# (the subnet router's route), not a name that only resolves inside the house.
 #   SERVER=https://192.168.88.10:6443 ./deploy/make-kubeconfig.sh
 set -euo pipefail
 
@@ -19,11 +19,11 @@ CA="$(kubectl -n "$NS" get secret "$SECRET" -o jsonpath='{.data.ca\.crt}')"
 TOKEN="$(kubectl -n "$NS" get secret "$SECRET" -o jsonpath='{.data.token}' | base64 -d)"
 
 if [ -z "$TOKEN" ]; then
-  echo "token vazio: rode antes 'kubectl apply -f deploy/rbac.yaml' e espere alguns segundos" >&2
+  echo "empty token: run 'kubectl apply -f deploy/rbac.yaml' first and wait a few seconds" >&2
   exit 1
 fi
 case "$SERVER" in
-  *127.0.0.1*|*localhost*) echo "aviso: SERVER=$SERVER não é alcançável pelo GitHub; defina SERVER=https://<IP-da-LAN>:6443" >&2 ;;
+  *127.0.0.1*|*localhost*) echo "warning: SERVER=$SERVER is not reachable from GitHub; set SERVER=https://<LAN-IP>:6443" >&2 ;;
 esac
 
 cat <<EOF

@@ -23,9 +23,9 @@ const (
 	googleIssuer    = "https://accounts.google.com"
 )
 
-// googleAuth faz o login com Google (OpenID Connect, fluxo do código com PKCE).
-// A descoberta do provedor é preguiçosa: nada de rede na partida, então sem internet
-// só o botão do Google falha e o login por usuário e senha continua valendo.
+// googleAuth does the Google sign-in (OpenID Connect, authorization-code flow with PKCE).
+// Provider discovery is lazy: no network at startup, so without internet
+// only the Google button fails and username/password sign-in keeps working.
 type googleAuth struct {
 	cfg  *GoogleConfig
 	mu   sync.Mutex
@@ -48,7 +48,7 @@ func (g *googleAuth) provider(ctx context.Context) (*oidc.Provider, error) {
 	defer cancel()
 	p, err := oidc.NewProvider(ctx, issuer)
 	if err != nil {
-		return nil, err // não guarda: tenta de novo no próximo login
+		return nil, err // not cached: try again on the next sign-in
 	}
 	g.prov = p
 	return p, nil
@@ -94,7 +94,7 @@ func (s *server) googleLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) googleCallback(w http.ResponseWriter, r *http.Request) {
-	// o cookie guarda state, nonce e verificador; só vale uma vez
+	// the cookie holds state, nonce and verifier; it is good only once
 	http.SetCookie(w, &http.Cookie{Name: oauthCookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r)})
 	var st oauthState
 	c, err := r.Cookie(oauthCookieName)
@@ -153,7 +153,7 @@ func (s *server) googleCallback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 
-// browserPage responde com uma página (não JSON): estes endereços são abertos pelo navegador, por link.
+// browserPage answers with a page (not JSON): these addresses are opened by the browser, through a link.
 func browserPage(w http.ResponseWriter, code int, title, msg string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
@@ -161,12 +161,12 @@ func browserPage(w http.ResponseWriter, code int, title, msg string) {
 		`<h2>%s</h2><p>%s</p><p><a href="/">Voltar</a></p>`, html.EscapeString(title), html.EscapeString(msg))
 }
 
-// deny: o Google respondeu, mas esta conta não entra (e-mail fora da lista, não verificado ou nonce errado).
+// deny: Google answered, but this account does not get in (e-mail not on the list, not verified, or a wrong nonce).
 func deny(w http.ResponseWriter) {
 	browserPage(w, http.StatusForbidden, "Acesso não autorizado", "Esta conta do Google não está na lista de acesso do LiteNVR.")
 }
 
-// googleUnavailable: falha do lado do Google ou da configuração, nunca "conta fora da lista".
+// googleUnavailable: a failure on Google's side or in the configuration, never "account not on the list".
 func googleUnavailable(w http.ResponseWriter) {
 	browserPage(w, http.StatusBadGateway, "Não foi possível entrar com o Google",
 		"Não foi possível falar com o Google agora. Volte e entre com usuário e senha, ou tente de novo mais tarde.")

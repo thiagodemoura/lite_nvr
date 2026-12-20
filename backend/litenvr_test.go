@@ -29,7 +29,7 @@ func TestEffectiveURLExpandsOnlyConfigCameras(t *testing.T) {
 	if got := c.recordURL(); got != "rtsp://admin:segredo@10.0.0.2/live" {
 		t.Fatalf("config: %s", got)
 	}
-	c.source = "ui" // senha digitada na tela pode conter "$": não expande
+	c.source = "ui" // a password typed in the UI may contain "$": do not expand it
 	if _, _, pass := splitCreds(c.recordURL()); pass != "${SALA_KEY}" {
 		t.Fatalf("ui: senha alterada: %q", pass)
 	}
@@ -70,7 +70,7 @@ func TestMotionDetector(t *testing.T) {
 		t.Fatalf("imagem parada deu %.1f%%", r)
 	}
 	moved := append([]byte(nil), frame...)
-	for y := 10; y < 20; y++ { // um quadrado de 10x10 muda
+	for y := 10; y < 20; y++ { // a 10x10 square changes
 		for x := 10; x < 20; x++ {
 			moved[y*motionW+x] = 250
 		}

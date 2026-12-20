@@ -18,14 +18,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// fakeOIDC é um provedor OpenID mínimo: descoberta, chaves (RS256) e troca de código por ID token.
+// fakeOIDC is a minimal OpenID provider: discovery, keys (RS256) and the exchange of a code for an ID token.
 type fakeOIDC struct {
 	srv       *httptest.Server
 	key       *rsa.PrivateKey
 	email     string
 	verified  bool
-	nonce     string // nonce que vai no ID token (o teste copia o do redirecionamento)
-	challenge string // code_challenge recebido no login
+	nonce     string // nonce that goes into the ID token (the test copies the one from the redirect)
+	challenge string // code_challenge received at sign-in
 }
 
 func newFakeOIDC(t *testing.T) *fakeOIDC {
@@ -51,7 +51,7 @@ func newFakeOIDC(t *testing.T) *fakeOIDC {
 	})
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
-		clientID, _, hasBasic := r.BasicAuth() // o cliente OAuth manda as credenciais por Basic ou no corpo
+		clientID, _, hasBasic := r.BasicAuth() // the OAuth client sends the credentials by Basic or in the body
 		if !hasBasic {
 			clientID = r.Form.Get("client_id")
 		}

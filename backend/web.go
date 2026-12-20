@@ -19,7 +19,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Frontend React já compilado (npm run build gera web/dist).
+// The compiled React frontend (npm run build produces web/dist).
 //
 //go:embed all:web/dist
 var distFS embed.FS
@@ -69,14 +69,14 @@ func newServer(cfg *Config, reg *Registry, alarm *Alarm, store *Store) http.Hand
 			c.Request = withPrincipal(r, p)
 			r = c.Request
 		} else if p, cookie, ok := s.auth.Authenticate(r); ok && cfg.Auth != nil {
-			// caminho aberto, mas se houver credencial válida a identidade fica disponível (ex.: /auth/logout)
+			// open path, but if there is a valid credential the identity is made available (e.g. /auth/logout)
 			viaCookie = cookie
 			c.Request = withPrincipal(r, p)
 			r = c.Request
 		}
 		if r.URL.Path != "/healthz" {
-			// Comandos só com JSON: impede que outro site dispare ações pelo navegador.
-			// DELETE não tem corpo; só exige o cabeçalho quando a sessão vem do cookie.
+			// Commands accept JSON only: stops another site from triggering actions through the browser.
+			// DELETE has no body; it requires the header only when the session comes from the cookie.
 			cmd := r.Method == http.MethodPost || r.Method == http.MethodPut || (r.Method == http.MethodDelete && viaCookie)
 			if cmd && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 				httpError(c.Writer, http.StatusUnsupportedMediaType, "use Content-Type: application/json")
@@ -134,7 +134,7 @@ func newServer(cfg *Config, reg *Registry, alarm *Alarm, store *Store) http.Hand
 	handle(http.MethodGet, "/media/:name/snapshots/:file", s.cam(s.media))
 	router.NoRoute(func(c *gin.Context) {
 		if strings.HasPrefix(c.Request.URL.Path, "/assets/") {
-			c.Header("Cache-Control", "public, max-age=31536000, immutable") // nomes com hash
+			c.Header("Cache-Control", "public, max-age=31536000, immutable") // hashed names
 		}
 		static.ServeHTTP(c.Writer, c.Request)
 	})
@@ -225,7 +225,7 @@ func (s *server) snapshot(w http.ResponseWriter, r *http.Request, c *Camera) {
 	w.Write(img)
 }
 
-// live entrega MJPEG (multipart), aceito por navegadores e pela integração MJPEG do Home Assistant.
+// live delivers MJPEG (multipart), accepted by browsers and by Home Assistant's MJPEG integration.
 func (s *server) live(w http.ResponseWriter, r *http.Request, c *Camera) {
 	ch := c.Subscribe()
 	defer c.Unsubscribe(ch)
@@ -322,12 +322,12 @@ func (s *server) media(w http.ResponseWriter, r *http.Request, c *Camera) {
 	if r.URL.Query().Has("download") {
 		w.Header().Set("Content-Disposition", "attachment; filename="+strconv.Quote(c.Name()+"-"+file))
 	}
-	http.ServeFile(w, r, filepath.Join(dir, file)) // aceita Range: o vídeo pode ser avançado
+	http.ServeFile(w, r, filepath.Join(dir, file)) // accepts Range: the video can be seeked
 }
 
 var filepathGlob = filepath.Glob
 
-// ---------- descoberta e cadastro ----------
+// ---------- discovery and registration ----------
 
 func httpError(w http.ResponseWriter, code int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
@@ -416,12 +416,12 @@ func (s *server) removeCamera(w http.ResponseWriter, r *http.Request, c *Camera)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ---------- gestão das câmeras ----------
+// ---------- camera management ----------
 
-// CameraView é a câmera como a API mostra: sem a senha, com o status atual.
+// CameraView is the camera as the API shows it: without the password, with the current status.
 type CameraView struct {
 	CameraRecord
-	Password    *string       `json:"password,omitempty"` // nunca é enviada
+	Password    *string       `json:"password,omitempty"` // never sent
 	HasPassword bool          `json:"has_password"`
 	Dir         string        `json:"dir"`
 	Status      *CameraStatus `json:"status,omitempty"`

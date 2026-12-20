@@ -1,6 +1,6 @@
-# Publica a integração do Home Assistant (custom_components/litenvr) como um .zip
-# em um GitHub Release próprio, separado da imagem Docker (release.yml).
-# Para lançar: ajuste "version" em custom_components/litenvr/manifest.json e envie a tag
+# Publishes the Home Assistant integration (custom_components/litenvr) as a .zip
+# in a GitHub Release of its own, separate from the Docker image (release.yml).
+# To release: set "version" in custom_components/litenvr/manifest.json and push the tag
 #   git tag homeassistant-v0.1.0 && git push origin homeassistant-v0.1.0
 name: homeassistant-release
 
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag existente a publicar (ex.: homeassistant-v0.1.0)"
+        description: "Existing tag to publish (e.g. homeassistant-v0.1.0)"
         required: true
 
 permissions:
@@ -25,24 +25,24 @@ jobs:
       - uses: actions/checkout@v5
         with: { ref: "${{ env.TAG }}" }
 
-      - name: Versão da tag deve bater com o manifest.json
+      - name: The tag version must match manifest.json
         run: |
           manifest=$(python3 -c "import json; print(json.load(open('custom_components/litenvr/manifest.json'))['version'])")
           tag_version="${TAG#homeassistant-v}"
           if [ "$manifest" != "$tag_version" ]; then
-            echo "::error::tag $TAG ($tag_version) difere do manifest.json ($manifest)"; exit 1
+            echo "::error::tag $TAG ($tag_version) differs from manifest.json ($manifest)"; exit 1
           fi
 
-      - name: Gerar o zip (conteúdo de custom_components/litenvr na raiz)
+      - name: Build the zip (contents of custom_components/litenvr at the root)
         run: |
           cd custom_components/litenvr
           zip -r ../../litenvr-homeassistant.zip . -x '__pycache__/*' '*.pyc'
 
-      - name: Criar o release e anexar o zip
+      - name: Create the release and attach the zip
         env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
         run: |
           gh release view "$TAG" >/dev/null 2>&1 \
             && gh release upload "$TAG" litenvr-homeassistant.zip --clobber \
             || gh release create "$TAG" litenvr-homeassistant.zip \
-                 --title "Integração Home Assistant ${TAG#homeassistant-v}" \
-                 --notes "Copie o conteúdo do zip para \`config/custom_components/litenvr\` no Home Assistant e reinicie. Veja custom_components/litenvr/README.md."
+                 --title "Home Assistant integration ${TAG#homeassistant-v}" \
+                 --notes "Copy the zip's contents to \`config/custom_components/litenvr\` in Home Assistant and restart it. See custom_components/litenvr/README.md."

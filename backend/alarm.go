@@ -1,7 +1,7 @@
 package main
 
-// Painel de alarme, no estilo do Agent DVR: armado, um movimento numa câmera
-// com alertas ligados muda o estado para "triggered" e salva uma foto.
+// The alarm panel, in the style of Agent DVR: when armed, motion on a camera
+// with alerts on changes the state to "triggered" and saves a photo.
 
 import (
 	"encoding/json"
@@ -32,7 +32,7 @@ type Alarm struct {
 
 func newAlarm(store *Store, legacyFile string) *Alarm {
 	a := &Alarm{store: store, mode: alarmDisarmed, alerting: map[string]bool{}}
-	// migra o state.json da versão anterior
+	// migrates the previous version's state.json
 	if raw, err := os.ReadFile(legacyFile); err == nil {
 		var st struct {
 			Alarm string `json:"alarm"`
@@ -42,7 +42,7 @@ func newAlarm(store *Store, legacyFile string) *Alarm {
 		}
 		os.Rename(legacyFile, legacyFile+".importado")
 	}
-	// O estado armado sobrevive a reinícios (um alarme não deve desarmar sozinho).
+	// The armed state survives restarts (an alarm must not disarm by itself).
 	if m := store.Setting("alarm"); m == alarmArmedAway || m == alarmArmedHome {
 		a.mode = m
 		log.Printf("alarme restaurado: %s", a.mode)
@@ -50,7 +50,7 @@ func newAlarm(store *Store, legacyFile string) *Alarm {
 	return a
 }
 
-// Command aceita ARM_AWAY, ARM_HOME ou DISARM (os mesmos payloads do Home Assistant).
+// Command accepts ARM_AWAY, ARM_HOME or DISARM (the same payloads as Home Assistant).
 func (a *Alarm) Command(cmd string) error {
 	var mode string
 	switch strings.ToUpper(strings.TrimSpace(cmd)) {
@@ -77,7 +77,7 @@ func (a *Alarm) Command(cmd string) error {
 
 func (a *Alarm) Mode() string { a.mu.Lock(); defer a.mu.Unlock(); return a.mode }
 
-// State é o estado mostrado no Home Assistant.
+// State is the state shown in Home Assistant.
 func (a *Alarm) State() string {
 	a.mu.Lock()
 	mode := a.mode
@@ -93,7 +93,7 @@ func (a *Alarm) State() string {
 	return mode
 }
 
-// Refresh recalcula o estado; salva uma foto quando uma câmera começa a alertar.
+// Refresh recomputes the state; it saves a photo when a camera starts alerting.
 func (a *Alarm) Refresh() {
 	if a.reg == nil {
 		return

@@ -9,9 +9,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Quem sai da lista de e-mails perde a sessão e os tokens que criou, na hora.
+// Whoever leaves the e-mail list loses their session and the tokens they created, at once.
 func TestRemovedEmailLosesSession(t *testing.T) {
-	h, cfg, _ := testServer(t, true) // lista: alice@example.com
+	h, cfg, _ := testServer(t, true) // list: alice@example.com
 	if rec := do(h, http.MethodGet, "/api/info", withCookie(goodSession(cfg, "alice@example.com", "google"))); rec.Code != http.StatusOK {
 		t.Fatalf("listed user got %d", rec.Code)
 	}
@@ -40,7 +40,7 @@ func TestTokenOfRemovedGoogleUserRejected(t *testing.T) {
 			t.Fatalf("%s token got %d, want %d", name, rec.Code, tc.want)
 		}
 	}
-	h2, _, store2 := testServer(t, false) // Google desligado: tokens criados por e-mail do Google deixam de valer
+	h2, _, store2 := testServer(t, false) // Google off: tokens created by a Google e-mail stop working
 	byGoogle, _, _ := store2.CreateToken("d", "alice@example.com", nil)
 	if rec := do(h2, http.MethodGet, "/api/info", withBearer(byGoogle)); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("token made by a google user with google off got %d, want 401", rec.Code)
@@ -68,18 +68,18 @@ func TestAdminSessionDiesWhenPasswordChanges(t *testing.T) {
 
 func TestGoogleCookieCannotPassAsAdmin(t *testing.T) {
 	h, cfg, _ := testServer(t, true)
-	forged := newSession([]byte(cfg.Auth.SessionKey), "admin", "admin", time.Now().Add(time.Hour)) // assinado só com a chave base
+	forged := newSession([]byte(cfg.Auth.SessionKey), "admin", "admin", time.Now().Add(time.Hour)) // signed only with the base key
 	if rec := do(h, http.MethodGet, "/api/info", withCookie(forged)); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("admin cookie signed with the base key got %d, want 401", rec.Code)
 	}
 }
 
-// Falha do lado do Google não pode parecer "conta fora da lista", e o navegador precisa de uma página, não de JSON.
+// A failure on Google's side must not look like "account not on the list", and the browser needs a page, not JSON.
 func TestGoogleCallbackExchangeFailureIsNotReportedAsDenied(t *testing.T) {
 	f := newFakeOIDC(t)
 	h, _ := googleServer(t, f)
 	l := startLogin(t, h, f)
-	f.challenge = "something-else" // o endpoint de token recusa a troca
+	f.challenge = "something-else" // the token endpoint refuses the exchange
 	rec := callback(h, l.state, l.cookie)
 	body := rec.Body.String()
 	if rec.Code != http.StatusBadGateway || strings.Contains(body, "não está na lista") || !strings.Contains(body, "usuário e senha") ||

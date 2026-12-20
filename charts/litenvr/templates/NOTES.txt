@@ -1,31 +1,31 @@
-LiteNVR instalado.
+LiteNVR installed.
 
-1) Abrir a tela (fora do cluster, sem ingress):
+1) Open the UI (from outside the cluster, without ingress):
    kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "litenvr.fullname" . }} 8080:{{ .Values.service.port }}
-   e acesse http://localhost:8080  (API: /docs)
+   and open http://localhost:8080  (API: /docs)
 {{- if .Values.ingress.enabled }}
-   ou http://{{ .Values.ingress.host }}
+   or http://{{ .Values.ingress.host }}
 {{- end }}
 {{- if .Values.auth.enabled }}
 
-   Usuário: {{ .Values.auth.username }}
-   Senha:   kubectl -n {{ .Release.Namespace }} get secret {{ include "litenvr.secretName" . }} -o jsonpath='{.data.NVR_PASSWORD}' | base64 -d
-   Integrações (Home Assistant): crie um token em "Backup e sistema > Tokens de acesso".
+   User:     {{ .Values.auth.username }}
+   Password: kubectl -n {{ .Release.Namespace }} get secret {{ include "litenvr.secretName" . }} -o jsonpath='{.data.NVR_PASSWORD}' | base64 -d
+   Integrations (Home Assistant): create a token under "Backup & system > Access tokens".
 {{- if .Values.auth.google.enabled }}
-   Login com Google: ligado para {{ join ", " .Values.auth.google.allowedEmails }} (retorno: {{ .Values.auth.google.redirectUrl }}).
+   Google sign-in: on for {{ join ", " .Values.auth.google.allowedEmails }} (callback: {{ .Values.auth.google.redirectUrl }}).
 {{- end }}
 {{- end }}
 
-2) Gravações em {{ .Values.recordings.mountPath }}{{ if .Values.recordings.hostPath }} (pasta do nó {{ .Values.recordings.hostPath }}){{ end }}. Banco SQLite em /data/litenvr.db.
-   Gravação: {{ if .Values.recording.enabled }}LIGADA ao iniciar{{ else }}desligada (padrão). Ligue por câmera na tela ou no Home Assistant, ou use --set recording.enabled=true{{ end }}.
+2) Recordings in {{ .Values.recordings.mountPath }}{{ if .Values.recordings.hostPath }} (node folder {{ .Values.recordings.hostPath }}){{ end }}. SQLite database at /data/litenvr.db.
+   Recording: {{ if .Values.recording.enabled }}ON at start{{ else }}off (default). Turn it on per camera in the UI or in Home Assistant, or use --set recording.enabled=true{{ end }}.
 
-3) Home Assistant -> Configurações > Dispositivos e serviços > MQTT:
-   Broker:  {{ include "litenvr.mqttHost" . }}{{ if .Values.mqtt.enabled }} (de dentro do cluster: {{ include "litenvr.mqttName" . }}.{{ .Release.Namespace }}.svc.cluster.local){{ end }}
-   Usuário: {{ .Values.mqtt.username }}
-   Senha:   kubectl -n {{ .Release.Namespace }} get secret {{ include "litenvr.secretName" . }} -o jsonpath='{.data.MQTT_PASSWORD}' | base64 -d
-   O painel de alarme e as câmeras aparecem sozinhos (MQTT discovery).
+3) Home Assistant -> Settings > Devices & services > MQTT:
+   Broker:  {{ include "litenvr.mqttHost" . }}{{ if .Values.mqtt.enabled }} (from inside the cluster: {{ include "litenvr.mqttName" . }}.{{ .Release.Namespace }}.svc.cluster.local){{ end }}
+   User:    {{ .Values.mqtt.username }}
+   Password: kubectl -n {{ .Release.Namespace }} get secret {{ include "litenvr.secretName" . }} -o jsonpath='{.data.MQTT_PASSWORD}' | base64 -d
+   The alarm panel and the cameras show up on their own (MQTT discovery).
 
-4) Adicionar câmeras: na tela, "Procurar câmeras".
+4) Add cameras: in the UI, "Find cameras".
 {{- if not .Values.hostNetwork }}
-   A busca ONVIF por multicast precisa de --set hostNetwork=true; a varredura da porta 554 e o IP manual funcionam sem isso.
+   ONVIF multicast discovery needs --set hostNetwork=true; the port 554 scan and manual IP entry work without it.
 {{- end }}
