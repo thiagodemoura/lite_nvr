@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"litenvr/internal/models"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -74,7 +75,7 @@ func TestServerGinMiddleware(t *testing.T) {
 	}
 }
 
-func testServer(t *testing.T, withGoogle bool) (http.Handler, *Config, *Store) {
+func testServer(t *testing.T, withGoogle bool) (http.Handler, *Config, *models.Store) {
 	t.Helper()
 	oldMode := gin.Mode()
 	gin.SetMode(gin.TestMode)

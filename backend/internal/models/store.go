@@ -1,4 +1,4 @@
-package main
+package models
 
 // The SQLite database: cameras (address, username, password, whether it records...),
 // the alarm state and other settings. A single file, at <data_dir>/litenvr.db.
@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,7 +29,7 @@ type CameraRecord struct {
 
 type Store struct{ db *sql.DB }
 
-var errNotFound = errors.New("câmera não encontrada")
+var ErrNotFound = errors.New("câmera não encontrada")
 
 const schema = `
 CREATE TABLE IF NOT EXISTS cameras (
@@ -66,7 +67,7 @@ CREATE TABLE IF NOT EXISTS tokens (
 PRAGMA user_version = 2;
 `
 
-func openStore(path string) (*Store, error) {
+func OpenStore(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
@@ -144,7 +145,7 @@ func (s *Store) ListCameras() ([]CameraRecord, error) {
 func (s *Store) GetCamera(name string) (CameraRecord, error) {
 	r, err := scanCamera(s.db.QueryRow(`SELECT `+camCols+` FROM cameras WHERE name = ?`, name))
 	if errors.Is(err, sql.ErrNoRows) {
-		return r, errNotFound
+		return r, ErrNotFound
 	}
 	return r, err
 }
@@ -223,7 +224,7 @@ func (s *Store) Snapshot(dest string) error {
 // ---------- credentials ----------
 
 // splitCreds takes the username and password out of the URL (rtsp://user:pass@host/...).
-func splitCreds(raw string) (clean, user, pass string) {
+func SplitCreds(raw string) (clean, user, pass string) {
 	i := strings.Index(raw, "://")
 	if i < 0 {
 		return raw, "", ""
@@ -241,10 +242,10 @@ func splitCreds(raw string) (clean, user, pass string) {
 	cred := hostPart[:at]
 	clean = raw[:i+3] + rest[at+1:]
 	user, pass, _ = strings.Cut(cred, ":")
-	if u, err := urlUnescape(user); err == nil {
+	if u, err := url.PathUnescape(user); err == nil {
 		user = u
 	}
-	if p, err := urlUnescape(pass); err == nil {
+	if p, err := url.PathUnescape(pass); err == nil {
 		pass = p
 	}
 	return clean, user, pass

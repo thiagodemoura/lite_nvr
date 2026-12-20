@@ -1,16 +1,17 @@
-package main
+package models
 
 import (
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"time"
 )
 
 // Personal access tokens (PAT): only the SHA-256 goes to the database; the text appears once, at creation.
-const tokenPrefix = "lnvr_"
+const TokenPrefix = "lnvr_"
 
 const tokenTouchEvery = time.Minute // last_used_at changes at most once a minute (SQLite has a single writer)
 
@@ -19,7 +20,7 @@ func newToken() (string, error) {
 	if _, err := rand.Read(raw); err != nil {
 		return "", err
 	}
-	return tokenPrefix + b64.EncodeToString(raw), nil
+	return TokenPrefix + base64.RawURLEncoding.EncodeToString(raw), nil
 }
 
 func hashToken(plain string) string {
@@ -99,14 +100,14 @@ func (s *Store) DeleteToken(id int64) error {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("token não encontrado: %w", errNotFound)
+		return fmt.Errorf("token não encontrado: %w", ErrNotFound)
 	}
 	return nil
 }
 
 // LookupToken checks the token (unknown, deleted or expired = false) and records its use, at most once a minute.
 func (s *Store) LookupToken(plain string, now time.Time) (TokenRecord, bool) {
-	if len(plain) <= len(tokenPrefix) {
+	if len(plain) <= len(TokenPrefix) {
 		return TokenRecord{}, false
 	}
 	var r TokenRecord

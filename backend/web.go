@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"litenvr/internal/models"
 	"net"
 	"net/http"
 	"os"
@@ -36,7 +37,7 @@ type server struct {
 	cfg    *Config
 	reg    *Registry
 	alarm  *Alarm
-	store  *Store
+	store  *models.Store
 	auth   *authenticator
 	google *googleAuth
 }
@@ -48,7 +49,7 @@ func page(ctype string, body []byte) http.HandlerFunc {
 	}
 }
 
-func newServer(cfg *Config, reg *Registry, alarm *Alarm, store *Store) http.Handler {
+func newServer(cfg *Config, reg *Registry, alarm *Alarm, store *models.Store) http.Handler {
 	s := &server{cfg: cfg, reg: reg, alarm: alarm, store: store, auth: newAuthenticator(cfg.Auth, store)}
 	router := gin.New()
 	router.Use(gin.Recovery())
@@ -169,7 +170,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 
 func (s *server) status(w http.ResponseWriter, r *http.Request) {
 	cams := s.reg.All()
-	list := make([]CameraStatus, 0, len(cams))
+	list := make([]models.CameraStatus, 0, len(cams))
 	for _, c := range cams {
 		list = append(list, c.Status())
 	}
@@ -272,7 +273,7 @@ func dayRange(r *http.Request) (time.Time, time.Time) {
 func (s *server) recordings(w http.ResponseWriter, r *http.Request, c *Camera) {
 	from, to := dayRange(r)
 	evs := c.Events(from, to)
-	out := []Segment{}
+	out := []models.Segment{}
 	for _, seg := range listSegments(c.dir) {
 		if seg.Start.Before(from) || !seg.Start.Before(to) {
 			continue
@@ -288,7 +289,7 @@ func (s *server) events(w http.ResponseWriter, r *http.Request, c *Camera) {
 	from, to := dayRange(r)
 	evs := c.Events(from, to)
 	if evs == nil {
-		evs = []Event{}
+		evs = []models.Event{}
 	}
 	sort.Slice(evs, func(i, j int) bool { return evs[i].Start.After(evs[j].Start) })
 	writeJSON(w, evs)
@@ -393,7 +394,7 @@ func (s *server) discoveryTest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) addCamera(w http.ResponseWriter, r *http.Request) {
-	var cc CameraConfig
+	var cc models.CameraConfig
 	if err := json.NewDecoder(r.Body).Decode(&cc); err != nil {
 		httpError(w, http.StatusBadRequest, "JSON inválido")
 		return
@@ -420,14 +421,14 @@ func (s *server) removeCamera(w http.ResponseWriter, r *http.Request, c *Camera)
 
 // CameraView is the camera as the API shows it: without the password, with the current status.
 type CameraView struct {
-	CameraRecord
-	Password    *string       `json:"password,omitempty"` // never sent
-	HasPassword bool          `json:"has_password"`
-	Dir         string        `json:"dir"`
-	Status      *CameraStatus `json:"status,omitempty"`
+	models.CameraRecord
+	Password    *string              `json:"password,omitempty"` // never sent
+	HasPassword bool                 `json:"has_password"`
+	Dir         string               `json:"dir"`
+	Status      *models.CameraStatus `json:"status,omitempty"`
 }
 
-func (s *server) view(rec CameraRecord) CameraView {
+func (s *server) view(rec models.CameraRecord) CameraView {
 	v := CameraView{CameraRecord: rec, HasPassword: rec.Password != "", Dir: s.reg.dirFor(rec)}
 	if c := s.reg.Get(rec.Name); c != nil {
 		st := c.Status()
@@ -467,7 +468,7 @@ func (s *server) cameraConfig(w http.ResponseWriter, r *http.Request, c *Camera)
 }
 
 func (s *server) updateCamera(w http.ResponseWriter, r *http.Request, c *Camera) {
-	var cc CameraConfig
+	var cc models.CameraConfig
 	if err := json.NewDecoder(r.Body).Decode(&cc); err != nil {
 		httpError(w, http.StatusBadRequest, "JSON inválido")
 		return
@@ -483,15 +484,6 @@ func (s *server) updateCamera(w http.ResponseWriter, r *http.Request, c *Camera)
 
 // ---------- backup ----------
 
-type Backup struct {
-	App             string            `json:"app"`
-	Version         int               `json:"version"`
-	ExportedAt      time.Time         `json:"exported_at"`
-	IncludesSecrets bool              `json:"includes_secrets"`
-	Cameras         []CameraRecord    `json:"cameras"`
-	Settings        map[string]string `json:"settings"`
-}
-
 func (s *server) backup(w http.ResponseWriter, r *http.Request) {
 	recs, err := s.store.ListCameras()
 	if err != nil {
@@ -499,8 +491,8 @@ func (s *server) backup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	secrets := r.URL.Query().Get("secrets") == "1" || r.URL.Query().Get("secrets") == "true"
-	b := Backup{App: "litenvr", Version: 1, ExportedAt: time.Now(), IncludesSecrets: secrets,
-		Cameras: []CameraRecord{}, Settings: s.store.Settings()}
+	b := models.Backup{App: "litenvr", Version: 1, ExportedAt: time.Now(), IncludesSecrets: secrets,
+		Cameras: []models.CameraRecord{}, Settings: s.store.Settings()}
 	for _, rec := range recs {
 		if !secrets {
 			rec.Password = ""
@@ -537,7 +529,7 @@ func (s *server) restore(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusBadRequest, "mode deve ser merge ou replace")
 		return
 	}
-	var b Backup
+	var b models.Backup
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 5<<20)).Decode(&b); err != nil || b.App != "litenvr" {
 		httpError(w, http.StatusBadRequest, "arquivo de backup inválido")
 		return

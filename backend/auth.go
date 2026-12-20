@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"litenvr/internal/models"
 	"net/http"
 	"strconv"
 	"strings"
@@ -35,12 +36,12 @@ func principalOf(r *http.Request) (principal, bool) {
 
 type authenticator struct {
 	cfg   *AuthConfig
-	store *Store
+	store *models.Store
 	key   []byte
 	now   func() time.Time
 }
 
-func newAuthenticator(cfg *AuthConfig, store *Store) *authenticator {
+func newAuthenticator(cfg *AuthConfig, store *models.Store) *authenticator {
 	a := &authenticator{cfg: cfg, store: store, now: time.Now}
 	if cfg != nil {
 		a.key = []byte(cfg.SessionKey)
@@ -250,7 +251,7 @@ func (s *server) createToken(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(struct {
-		TokenRecord
+		models.TokenRecord
 		Token string `json:"token"`
 	}{rec, plain})
 }
@@ -265,7 +266,7 @@ func (s *server) deleteToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch err := s.store.DeleteToken(id); {
-	case errors.Is(err, errNotFound):
+	case errors.Is(err, models.ErrNotFound):
 		httpError(w, http.StatusNotFound, "token não encontrado")
 	case err != nil:
 		httpError(w, http.StatusInternalServerError, err.Error())

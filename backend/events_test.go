@@ -1,6 +1,7 @@
 package main
 
 import (
+	"litenvr/internal/models"
 	"os"
 	"testing"
 	"time"
@@ -10,7 +11,7 @@ import (
 // They must be reported with the English kind, and new events are stored with it.
 func TestEventsNormalizeLegacyKind(t *testing.T) {
 	dir := t.TempDir()
-	c := newCamera(CameraRecord{}, dir, "", 60, Hooks{})
+	c := newCamera(models.CameraRecord{}, dir, "", 60, Hooks{})
 	c.blindSince = time.Time{} // no live "no analysis" event
 	now := time.Now()
 	start := now.Add(-time.Hour)
@@ -19,7 +20,7 @@ func TestEventsNormalizeLegacyKind(t *testing.T) {
 	if err := os.WriteFile(c.eventFile(start), []byte(legacy), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	c.appendEvent(Event{Start: start.Add(2 * time.Minute), End: start.Add(3 * time.Minute), Kind: EventNoAnalysis})
+	c.appendEvent(models.Event{Start: start.Add(2 * time.Minute), End: start.Add(3 * time.Minute), Kind: models.EventNoAnalysis})
 
 	evs := c.Events(start.Add(-time.Minute), now)
 	if len(evs) != 2 {

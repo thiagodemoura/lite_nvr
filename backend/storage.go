@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"litenvr/internal/models"
 	"log"
 	"os"
 	"path/filepath"
@@ -13,22 +14,13 @@ import (
 
 var segRe = regexp.MustCompile(`^(\d{8}-\d{6})\.mp4$`)
 
-type Segment struct {
-	File      string    `json:"file"`
-	Start     time.Time `json:"start"`
-	End       time.Time `json:"end"`
-	Size      int64     `json:"size"`
-	Recording bool      `json:"recording"`
-	Motion    bool      `json:"motion"`
-}
-
 // listSegments reads a camera's recorded segments, in chronological order.
-func listSegments(dir string) []Segment {
+func listSegments(dir string) []models.Segment {
 	ents, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
 	}
-	var segs []Segment
+	var segs []models.Segment
 	for _, e := range ents {
 		m := segRe.FindStringSubmatch(e.Name())
 		if m == nil {
@@ -42,7 +34,7 @@ func listSegments(dir string) []Segment {
 		if err != nil {
 			continue
 		}
-		segs = append(segs, Segment{File: e.Name(), Start: start, End: fi.ModTime(), Size: fi.Size()})
+		segs = append(segs, models.Segment{File: e.Name(), Start: start, End: fi.ModTime(), Size: fi.Size()})
 	}
 	sort.Slice(segs, func(i, j int) bool { return segs[i].Start.Before(segs[j].Start) })
 	if n := len(segs); n > 0 && time.Since(segs[n-1].End) < 30*time.Second {
@@ -52,7 +44,7 @@ func listSegments(dir string) []Segment {
 	return segs
 }
 
-func overlaps(s Segment, evs []Event, pre, post time.Duration, kind string) bool {
+func overlaps(s models.Segment, evs []models.Event, pre, post time.Duration, kind string) bool {
 	for _, e := range evs {
 		if kind != "" && e.Kind != kind {
 			continue
@@ -111,7 +103,7 @@ func cleanOnce(cfg *Config, cams []*Camera) {
 		// Waits long enough for an event right afterwards to still be able to "save" the segment.
 		grace := pre + post + 60*time.Second
 		motionMode := c.cfg.RecordMode == "motion"
-		var evs []Event
+		var evs []models.Event
 		if motionMode {
 			evs = c.Events(cutoff, now)
 		}

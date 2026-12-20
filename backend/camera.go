@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"litenvr/internal/models"
 	"log"
 	"os"
 	"os/exec"
@@ -27,7 +28,7 @@ type Hooks struct {
 }
 
 type Camera struct {
-	cfg    CameraConfig
+	cfg    models.CameraConfig
 	dir    string
 	ffmpeg string
 	segSec int
@@ -66,30 +67,7 @@ type Camera struct {
 	wg      sync.WaitGroup
 }
 
-type Event struct {
-	Start time.Time `json:"start"`
-	End   time.Time `json:"end"`
-	Kind  string    `json:"kind"` // EventMotion | EventNoAnalysis
-	Peak  float64   `json:"peak,omitempty"`
-}
-
-type CameraStatus struct {
-	Name          string     `json:"name"`
-	Title         string     `json:"title"`
-	RecordMode    string     `json:"record_mode"`
-	Enabled       bool       `json:"enabled"`
-	RecordEnabled bool       `json:"record_enabled"`
-	MotionEnabled bool       `json:"motion_enabled"`
-	AlertsEnabled bool       `json:"alerts_enabled"`
-	Online        bool       `json:"online"`
-	Recording     bool       `json:"recording"`
-	Motion        bool       `json:"motion"`
-	LastMotion    *time.Time `json:"last_motion,omitempty"`
-	Error         string     `json:"error,omitempty"`
-	Removable     bool       `json:"removable"`
-}
-
-func newCamera(rec CameraRecord, dir, ffmpeg string, segSec int, hooks Hooks) *Camera {
+func newCamera(rec models.CameraRecord, dir, ffmpeg string, segSec int, hooks Hooks) *Camera {
 	return &Camera{cfg: rec.CameraConfig, dir: dir, ffmpeg: ffmpeg, segSec: segSec, hooks: hooks,
 		enabled: rec.Enabled, recordOn: rec.RecordEnabled, motionOn: rec.MotionEnabled, alertsOn: rec.AlertsEnabled,
 		source: rec.Source, subs: map[chan []byte]struct{}{}, blindSince: time.Now(),
@@ -476,7 +454,7 @@ func (c *Camera) onRatio(r float64, lighting bool) {
 	now := time.Now()
 	hold := time.Duration(c.cfg.Motion.HoldSeconds) * time.Second
 	var fire, end bool
-	var ev Event
+	var ev models.Event
 	c.mu.Lock()
 	if r >= c.cfg.Motion.ThresholdPct && !lighting {
 		c.hits++
@@ -506,13 +484,13 @@ func (c *Camera) onRatio(r float64, lighting bool) {
 	}
 }
 
-func (c *Camera) closeMotionLocked(now time.Time) Event {
+func (c *Camera) closeMotionLocked(now time.Time) models.Event {
 	c.motion = false
 	c.hits = 0
-	return Event{Start: c.motionStart, End: now, Kind: EventMotion, Peak: float64(int(c.motionPeak*10)) / 10}
+	return models.Event{Start: c.motionStart, End: now, Kind: models.EventMotion, Peak: float64(int(c.motionPeak*10)) / 10}
 }
 
-func (c *Camera) finishMotion(ev Event) {
+func (c *Camera) finishMotion(ev models.Event) {
 	log.Printf("[%s] movimento encerrado (%s)", c.cfg.Name, ev.End.Sub(ev.Start).Round(time.Second))
 	c.appendEvent(ev)
 	if c.hooks.Motion != nil {
@@ -545,7 +523,7 @@ func (c *Camera) endBlind() {
 	c.blindSince = time.Time{}
 	c.mu.Unlock()
 	if !since.IsZero() && time.Since(since) > 15*time.Second {
-		c.appendEvent(Event{Start: since, End: time.Now(), Kind: EventNoAnalysis})
+		c.appendEvent(models.Event{Start: since, End: time.Now(), Kind: models.EventNoAnalysis})
 	}
 }
 
@@ -575,10 +553,10 @@ func (c *Camera) setAna(on bool, errMsg string) {
 	}
 }
 
-func (c *Camera) Status() CameraStatus {
+func (c *Camera) Status() models.CameraStatus {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	s := CameraStatus{Name: c.cfg.Name, Title: c.cfg.Title, RecordMode: c.cfg.RecordMode,
+	s := models.CameraStatus{Name: c.cfg.Name, Title: c.cfg.Title, RecordMode: c.cfg.RecordMode,
 		Enabled: c.enabled, RecordEnabled: c.recordOn, MotionEnabled: c.motionOn, AlertsEnabled: c.alertsOn,
 		Online: c.anaOnline || c.recOnline, Recording: c.recOnline, Motion: c.motion, Removable: c.source == "ui"}
 	if !c.lastMotion.IsZero() {
@@ -663,7 +641,7 @@ func (c *Camera) eventFile(day time.Time) string {
 	return filepath.Join(c.dir, "events-"+day.Format("20060102")+".jsonl")
 }
 
-func (c *Camera) appendEvent(e Event) {
+func (c *Camera) appendEvent(e models.Event) {
 	c.evMu.Lock()
 	defer c.evMu.Unlock()
 	f, err := os.OpenFile(c.eventFile(e.Start), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
@@ -676,17 +654,9 @@ func (c *Camera) appendEvent(e Event) {
 	f.Write(append(b, '\n'))
 }
 
-// Event kinds. Event files written by older versions may still hold the
-// Portuguese name of EventNoAnalysis; Events normalizes it on read.
-const (
-	EventMotion           = "motion"
-	EventNoAnalysis       = "no_analysis"
-	legacyEventNoAnalysis = "sem_analise"
-)
-
 // Events returns the events that overlap [from, to], including ongoing ones.
-func (c *Camera) Events(from, to time.Time) []Event {
-	var out []Event
+func (c *Camera) Events(from, to time.Time) []models.Event {
+	var out []models.Event
 	c.evMu.Lock()
 	for d := dayStart(from).AddDate(0, 0, -1); !d.After(to); d = d.AddDate(0, 0, 1) {
 		raw, err := os.ReadFile(c.eventFile(d))
@@ -694,10 +664,10 @@ func (c *Camera) Events(from, to time.Time) []Event {
 			continue
 		}
 		for _, line := range bytes.Split(raw, []byte{'\n'}) {
-			var e Event
+			var e models.Event
 			if json.Unmarshal(line, &e) == nil && e.End.After(from) && e.Start.Before(to) {
-				if e.Kind == legacyEventNoAnalysis {
-					e.Kind = EventNoAnalysis // written by versions that used the Portuguese name
+				if e.Kind == models.LegacyEventNoAnalysis {
+					e.Kind = models.EventNoAnalysis // written by versions that used the Portuguese name
 				}
 				out = append(out, e)
 			}
@@ -707,10 +677,10 @@ func (c *Camera) Events(from, to time.Time) []Event {
 	now := time.Now()
 	c.mu.Lock()
 	if c.motion {
-		out = append(out, Event{Start: c.motionStart, End: now, Kind: EventMotion, Peak: c.motionPeak})
+		out = append(out, models.Event{Start: c.motionStart, End: now, Kind: models.EventMotion, Peak: c.motionPeak})
 	}
 	if !c.blindSince.IsZero() && now.Sub(c.blindSince) > 15*time.Second {
-		out = append(out, Event{Start: c.blindSince, End: now, Kind: EventNoAnalysis})
+		out = append(out, models.Event{Start: c.blindSince, End: now, Kind: models.EventNoAnalysis})
 	}
 	c.mu.Unlock()
 	return out

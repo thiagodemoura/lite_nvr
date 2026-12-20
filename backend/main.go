@@ -11,14 +11,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"litenvr/internal/models"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
-	"regexp"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -26,18 +25,18 @@ import (
 )
 
 type Config struct {
-	Listen         string         `json:"listen"`
-	DataDir        string         `json:"data_dir"`       // database, photos and events
-	RecordingsDir  string         `json:"recordings_dir"` // recordings (default: data_dir)
-	DBPath         string         `json:"db_path"`        // default: data_dir/litenvr.db
-	FFmpeg         string         `json:"ffmpeg"`
-	RetentionDays  int            `json:"retention_days"`
-	MaxDiskGB      float64        `json:"max_disk_gb"`
-	SegmentSeconds int            `json:"segment_seconds"`
-	CleanupSeconds int            `json:"cleanup_seconds"`
-	Auth           *AuthConfig    `json:"auth"`
-	MQTT           *MQTTConfig    `json:"mqtt"`
-	Cameras        []CameraConfig `json:"cameras"`
+	Listen         string                `json:"listen"`
+	DataDir        string                `json:"data_dir"`       // database, photos and events
+	RecordingsDir  string                `json:"recordings_dir"` // recordings (default: data_dir)
+	DBPath         string                `json:"db_path"`        // default: data_dir/litenvr.db
+	FFmpeg         string                `json:"ffmpeg"`
+	RetentionDays  int                   `json:"retention_days"`
+	MaxDiskGB      float64               `json:"max_disk_gb"`
+	SegmentSeconds int                   `json:"segment_seconds"`
+	CleanupSeconds int                   `json:"cleanup_seconds"`
+	Auth           *AuthConfig           `json:"auth"`
+	MQTT           *MQTTConfig           `json:"mqtt"`
+	Cameras        []models.CameraConfig `json:"cameras"`
 
 	RecordDefault bool `json:"-"` // comes from the -record flag
 }
@@ -66,39 +65,10 @@ type MQTTConfig struct {
 	DiscoveryPrefix string `json:"discovery_prefix"` // default: homeassistant
 }
 
-type CameraConfig struct {
-	Name        string       `json:"name"`         // short id: sala, varanda...
-	Title       string       `json:"title"`        // display name
-	RecordURL   string       `json:"record_url"`   // main stream (recording), without username/password
-	SubURL      string       `json:"sub_url"`      // secondary stream (live view and motion)
-	Username    string       `json:"username"`     // camera username
-	Password    string       `json:"password"`     // password / access key
-	StoragePath string       `json:"storage_path"` // the recordings' own folder (optional)
-	RecordMode  string       `json:"record_mode"`  // motion | continuous (when recording is on)
-	Audio       bool         `json:"audio"`        // records audio (converts to AAC, uses CPU)
-	Alerts      *bool        `json:"alerts"`       // motion triggers the alarm when armed (default: yes)
-	LiveFPS     int          `json:"live_fps"`
-	LiveWidth   int          `json:"live_width"`
-	Motion      MotionConfig `json:"motion"`
-}
-
-type MotionConfig struct {
-	Enabled      *bool   `json:"enabled"`
-	ThresholdPct float64 `json:"threshold_pct"` // % of the image that must change
-	PixelDiff    int     `json:"pixel_diff"`    // minimum difference per pixel (0-255)
-	HoldSeconds  int     `json:"hold_seconds"`  // time without motion to end the event
-	PreSeconds   int     `json:"pre_seconds"`   // margin kept before the event
-	PostSeconds  int     `json:"post_seconds"`  // margin kept after the event
-}
-
 const version = "0.2.0"
 
 // commit is filled in at build time (-ldflags "-X main.commit=<sha>"); empty in local builds.
 var commit = ""
-
-var nameRe = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
-
-func boolPtr(b bool) *bool { return &b }
 
 func loadConfig(path string) (*Config, error) {
 	raw, err := os.ReadFile(path)
@@ -178,7 +148,7 @@ func loadConfig(path string) (*Config, error) {
 	}
 	seen := map[string]bool{}
 	for i := range c.Cameras {
-		if err := normalizeCamera(&c.Cameras[i]); err != nil {
+		if err := models.NormalizeCamera(&c.Cameras[i]); err != nil {
 			return nil, err
 		}
 		if seen[c.Cameras[i].Name] {
@@ -187,90 +157,6 @@ func loadConfig(path string) (*Config, error) {
 		seen[c.Cameras[i].Name] = true
 	}
 	return c, nil
-}
-
-var allowedSchemes = []string{"rtsp://", "rtsps://", "http://", "https://", "rtmp://", "udp://", "srt://"}
-
-func validURL(u string) bool {
-	for _, p := range allowedSchemes {
-		if strings.HasPrefix(strings.ToLower(u), p) {
-			return true
-		}
-	}
-	return false
-}
-
-// normalizeCamera validates the camera and fills in the defaults.
-func normalizeCamera(cam *CameraConfig) error {
-	def := func(v *int, d int) {
-		if *v <= 0 {
-			*v = d
-		}
-	}
-	if !nameRe.MatchString(cam.Name) || cam.Name == "alarm" {
-		return fmt.Errorf("nome de câmera inválido %q (use a-z, 0-9, _ ou -)", cam.Name)
-	}
-	cam.RecordURL, cam.SubURL = strings.TrimSpace(cam.RecordURL), strings.TrimSpace(cam.SubURL)
-	// username and password live in their own fields, not inside the URL
-	for _, u := range []*string{&cam.RecordURL, &cam.SubURL} {
-		if clean, user, pass := splitCreds(*u); user != "" || pass != "" {
-			*u = clean
-			if cam.Username == "" && cam.Password == "" {
-				cam.Username, cam.Password = user, pass
-			}
-		}
-	}
-	if cam.StoragePath != "" {
-		p := filepath.Clean(cam.StoragePath)
-		if !filepath.IsAbs(p) {
-			return fmt.Errorf("câmera %s: a pasta de gravação deve ser um caminho absoluto", cam.Name)
-		}
-		for _, bad := range []string{"/proc", "/sys", "/dev", "/etc", "/bin", "/sbin", "/usr", "/boot", "/lib", "/run"} {
-			if p == "/" || p == bad || strings.HasPrefix(p, bad+"/") {
-				return fmt.Errorf("câmera %s: pasta de gravação não permitida: %s", cam.Name, p)
-			}
-		}
-		cam.StoragePath = p
-	}
-	if cam.SubURL == "" {
-		cam.SubURL = cam.RecordURL
-	}
-	if cam.RecordURL == "" {
-		cam.RecordURL = cam.SubURL
-	}
-	if cam.RecordURL == "" {
-		return fmt.Errorf("câmera %s sem URL", cam.Name)
-	}
-	if !validURL(cam.RecordURL) || !validURL(cam.SubURL) {
-		return fmt.Errorf("câmera %s: a URL deve começar com rtsp://, http:// ou similar", cam.Name)
-	}
-	if cam.Title == "" {
-		cam.Title = cam.Name
-	}
-	switch cam.RecordMode {
-	case "":
-		cam.RecordMode = "motion"
-	case "motion", "continuous":
-	default:
-		return fmt.Errorf("câmera %s: record_mode deve ser motion ou continuous", cam.Name)
-	}
-	if cam.Alerts == nil {
-		cam.Alerts = boolPtr(true)
-	}
-	def(&cam.LiveFPS, 5)
-	def(&cam.LiveWidth, 640)
-	m := &cam.Motion
-	if m.Enabled == nil {
-		m.Enabled = boolPtr(true)
-	}
-	if m.ThresholdPct <= 0 {
-		m.ThresholdPct = 1.0
-	}
-	def(&m.PixelDiff, 25)
-	def(&m.HoldSeconds, 15)
-	def(&m.PreSeconds, 10)
-	def(&m.PostSeconds, 15)
-	return nil
 }
 
 func main() {
@@ -299,7 +185,7 @@ func main() {
 			log.Fatal(err)
 		}
 	}
-	store, err := openStore(cfg.DBPath)
+	store, err := models.OpenStore(cfg.DBPath)
 	if err != nil {
 		log.Fatal(err)
 	}

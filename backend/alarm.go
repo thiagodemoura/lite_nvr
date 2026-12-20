@@ -6,6 +6,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"litenvr/internal/models"
 	"log"
 	"os"
 	"strings"
@@ -20,7 +21,7 @@ const (
 )
 
 type Alarm struct {
-	store    *Store
+	store    *models.Store
 	reg      *Registry
 	onChange func(state string)
 
@@ -30,7 +31,7 @@ type Alarm struct {
 	alerting  map[string]bool
 }
 
-func newAlarm(store *Store, legacyFile string) *Alarm {
+func newAlarm(store *models.Store, legacyFile string) *Alarm {
 	a := &Alarm{store: store, mode: alarmDisarmed, alerting: map[string]bool{}}
 	// migrates the previous version's state.json
 	if raw, err := os.ReadFile(legacyFile); err == nil {

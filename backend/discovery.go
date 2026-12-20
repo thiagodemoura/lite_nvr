@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"litenvr/internal/models"
 	"net"
 	"net/http"
 	"net/url"
@@ -408,7 +409,7 @@ var (
 )
 
 func TestStream(ctx context.Context, ffmpeg, rawURL string) TestResult {
-	if !validURL(rawURL) {
+	if !models.ValidURL(rawURL) {
 		return TestResult{Error: "URL deve começar com rtsp://, http:// ou similar"}
 	}
 	testSem <- struct{}{}

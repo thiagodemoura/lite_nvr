@@ -1,4 +1,4 @@
-package main
+package models
 
 import (
 	"errors"
@@ -10,7 +10,7 @@ import (
 
 func tokenStore(t *testing.T) *Store {
 	t.Helper()
-	s, err := openStore(filepath.Join(t.TempDir(), "litenvr.db"))
+	s, err := OpenStore(filepath.Join(t.TempDir(), "litenvr.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,10 +36,10 @@ func TestTokenHasPrefixAndIsUnique(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := newToken()
-	if !strings.HasPrefix(a, tokenPrefix) || a == b {
+	if !strings.HasPrefix(a, TokenPrefix) || a == b {
 		t.Fatalf("bad tokens: %q %q", a, b)
 	}
-	if len(a) < len(tokenPrefix)+40 {
+	if len(a) < len(TokenPrefix)+40 {
 		t.Fatalf("token too short: %d", len(a))
 	}
 }
@@ -86,7 +86,7 @@ func TestLookupToken(t *testing.T) {
 	if _, ok := s.LookupToken(later, now); !ok {
 		t.Fatal("token with future expiry rejected")
 	}
-	for name, plain := range map[string]string{"expired": expired, "deleted": gone, "unknown": tokenPrefix + "nope", "empty": ""} {
+	for name, plain := range map[string]string{"expired": expired, "deleted": gone, "unknown": TokenPrefix + "nope", "empty": ""} {
 		if _, ok := s.LookupToken(plain, now); ok {
 			t.Fatalf("%s token was accepted", name)
 		}
@@ -131,7 +131,7 @@ func TestListTokensNeverReturnsSecret(t *testing.T) {
 
 func TestDeleteTokenUnknownID(t *testing.T) {
 	s := tokenStore(t)
-	if err := s.DeleteToken(999); !errors.Is(err, errNotFound) {
+	if err := s.DeleteToken(999); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("got %v, want errNotFound", err)
 	}
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"litenvr/internal/models"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -72,7 +73,7 @@ func TestCreateListDeleteToken(t *testing.T) {
 		Name  string `json:"name"`
 	}
 	json.Unmarshal(rec.Body.Bytes(), &created)
-	if rec.Code != http.StatusCreated || !strings.HasPrefix(created.Token, tokenPrefix) || created.Name != "home assistant" {
+	if rec.Code != http.StatusCreated || !strings.HasPrefix(created.Token, models.TokenPrefix) || created.Name != "home assistant" {
 		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := do(h, http.MethodGet, "/api/info", withBearer(created.Token)); rec.Code != http.StatusOK {
