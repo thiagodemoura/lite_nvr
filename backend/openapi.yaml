@@ -782,6 +782,7 @@ components:
       type: object
       properties:
         version: { type: string }
+        commit: { type: string, description: Commit do build (vazio em builds locais) }
         data_dir: { type: string }
         recordings_dir: { type: string }
         db_path: { type: string }

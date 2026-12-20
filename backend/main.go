@@ -93,6 +93,9 @@ type MotionConfig struct {
 
 const version = "0.2.0"
 
+// commit é preenchido no build (-ldflags "-X main.commit=<sha>"); vazio em builds locais.
+var commit = ""
+
 var nameRe = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
 
 func boolPtr(b bool) *bool { return &b }

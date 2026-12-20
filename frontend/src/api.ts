@@ -61,7 +61,7 @@ export interface StreamCandidate { label: string; url: string; source: 'onvif' |
 export interface StreamsResult { manufacturer?: string; model?: string; onvif_error?: string; streams: StreamCandidate[] }
 export interface TestResult { ok: boolean; error?: string; codec?: string; width?: number; height?: number; image?: string }
 export interface Info {
-  version: string; data_dir: string; recordings_dir: string; db_path: string; record_default: boolean
+  version: string; commit: string; data_dir: string; recordings_dir: string; db_path: string; record_default: boolean
   retention_days: number; max_disk_gb: number; mqtt: boolean; auth: boolean
 }
 

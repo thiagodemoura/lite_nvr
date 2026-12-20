@@ -108,6 +108,7 @@ details summary { cursor: pointer; color: var(--muted); margin: 8px 0; }
   .grid { grid-template-columns: 1fr; }
 }
 
+.foot { text-align: center; color: var(--muted); font-size: 12px; padding: 16px; }
 .login { max-width: 360px; margin: 12vh auto; padding: 0 16px; }
 .login .brand { margin-bottom: 14px; font-size: 20px; }
 .login .btn-link { display: block; margin-bottom: 8px; }

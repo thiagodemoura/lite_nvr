@@ -15,8 +15,9 @@ COPY backend/*.go backend/openapi.yaml ./
 COPY backend/web/docs.html ./web/
 COPY --from=web /src/backend/web/dist ./web/dist
 RUN go mod tidy && go mod download
+ARG COMMIT=""
 RUN CGO_ENABLED=1 go build -trimpath -tags "sqlite_omit_load_extension osusergo netgo" \
-      -ldflags='-s -w -extldflags "-static"' -o /litenvr .
+      -ldflags="-s -w -extldflags '-static' -X main.commit=${COMMIT}" -o /litenvr .
 
 # 3) Imagem final: Alpine + FFmpeg
 FROM alpine:3.21
