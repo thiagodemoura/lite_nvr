@@ -12,7 +12,7 @@ code { font-family: ui-monospace, monospace; font-size: 12px; background: var(--
 .top { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--line);
   position: sticky; top: 0; background: var(--bg); z-index: 5; flex-wrap: wrap; }
 .brand { font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 8px; }
-.brand i { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+.brand img { display: block; border-radius: 6px; }
 .nav { display: flex; gap: 4px; margin-right: auto; flex-wrap: wrap; }
 .nav a { color: var(--muted); padding: 6px 10px; border-radius: 6px; }
 .nav a.on, .nav a:hover { color: var(--text); background: var(--card); }

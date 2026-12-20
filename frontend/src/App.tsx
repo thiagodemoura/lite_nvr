@@ -59,7 +59,7 @@ export function App() {
   return (
     <>
       <header className="top">
-        <span className="brand"><i />LiteNVR</span>
+        <span className="brand"><img src="./icon.svg" alt="" width="24" height="24" />LiteNVR</span>
         <nav className="nav">
           {link('', t('Câmeras'), ['', 'camera'])}
           {link('descobrir', t('Procurar'), ['descobrir'])}
