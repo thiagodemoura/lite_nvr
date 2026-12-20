@@ -1,0 +1,66 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Conectar ao LiteNVR",
+        "description": "Informe o endereço do servidor LiteNVR e use o mesmo usuário e senha da interface web.",
+        "data": {
+          "base_url": "Endereço do servidor",
+          "username": "Usuário",
+          "password": "Senha"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Informe um endereço HTTP ou HTTPS válido.",
+      "invalid_auth": "Falha na autenticação. Confira o usuário e a senha.",
+      "cannot_connect": "Não foi possível conectar ao LiteNVR.",
+      "invalid_response": "O LiteNVR retornou uma resposta inválida."
+    },
+    "abort": {
+      "already_configured": "Este servidor LiteNVR já está configurado."
+    }
+  },
+  "entity": {
+    "alarm_control_panel": {
+      "alarm": {
+        "name": "Alarme"
+      }
+    },
+    "binary_sensor": {
+      "motion": {
+        "name": "Movimento"
+      },
+      "recording": {
+        "name": "Gravando"
+      },
+      "online": {
+        "name": "Conectada"
+      }
+    },
+    "button": {
+      "snapshot": {
+        "name": "Tirar foto"
+      }
+    },
+    "camera": {
+      "camera": {
+        "name": "Câmera"
+      }
+    },
+    "switch": {
+      "enabled": {
+        "name": "Câmera ligada"
+      },
+      "record": {
+        "name": "Gravação"
+      },
+      "motion_detection": {
+        "name": "Detecção de movimento"
+      },
+      "alerts": {
+        "name": "Alertas de movimento"
+      }
+    }
+  }
+}

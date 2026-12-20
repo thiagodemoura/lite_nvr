@@ -1,0 +1,66 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to LiteNVR",
+        "description": "Enter the LiteNVR server URL. Use the same username and password as the LiteNVR web interface.",
+        "data": {
+          "base_url": "Server URL",
+          "username": "Username",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Enter a valid HTTP or HTTPS URL.",
+      "invalid_auth": "Authentication failed. Check the username and password.",
+      "cannot_connect": "Could not connect to LiteNVR.",
+      "invalid_response": "LiteNVR returned an invalid response."
+    },
+    "abort": {
+      "already_configured": "This LiteNVR server is already configured."
+    }
+  },
+  "entity": {
+    "alarm_control_panel": {
+      "alarm": {
+        "name": "Alarm"
+      }
+    },
+    "binary_sensor": {
+      "motion": {
+        "name": "Motion"
+      },
+      "recording": {
+        "name": "Recording"
+      },
+      "online": {
+        "name": "Online"
+      }
+    },
+    "button": {
+      "snapshot": {
+        "name": "Take snapshot"
+      }
+    },
+    "camera": {
+      "camera": {
+        "name": "Camera"
+      }
+    },
+    "switch": {
+      "enabled": {
+        "name": "Camera enabled"
+      },
+      "record": {
+        "name": "Recording"
+      },
+      "motion_detection": {
+        "name": "Motion detection"
+      },
+      "alerts": {
+        "name": "Motion alerts"
+      }
+    }
+  }
+}
