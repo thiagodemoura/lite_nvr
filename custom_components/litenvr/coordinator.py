@@ -26,6 +26,8 @@ class LiteNVRCoordinator(DataUpdateCoordinator[dict]):
             update_interval=timedelta(seconds=DEFAULT_SCAN_INTERVAL),
         )
         self.api = api
+        # id do dispositivo "LiteNVR" no registro; as câmeras apontam para ele (via_device_id)
+        self.nvr_device_id: str | None = None
 
     async def _async_update_data(self) -> dict:
         try:
