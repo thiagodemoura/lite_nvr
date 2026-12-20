@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, CameraInput, slug, TestResult } from '../api'
+import { useI18n } from '../i18n'
 
 // Tira usuário e senha de dentro da URL (eles ficam em campos próprios).
 export function splitCreds(raw: string): { url: string; user: string; pass: string } {
@@ -30,6 +31,7 @@ interface Props {
 }
 
 export function CameraForm({ initial, isNew, hasPassword, defaultDir, submitLabel, onSubmit }: Props) {
+  const { t } = useI18n()
   const [c, setC] = useState<CameraInput & { name?: string }>(initial)
   const [nameTouched, setNameTouched] = useState(!isNew)
   const [busy, setBusy] = useState(false)
@@ -43,7 +45,7 @@ export function CameraForm({ initial, isNew, hasPassword, defaultDir, submitLabe
     const url = c[field] || c.record_url
     if (!url) return
     if (!c.password && hasPassword) {
-      setTest(t => ({ ...t, [field]: { ok: false, error: 'Para testar, digite a senha (a salva não é enviada à tela).' } }))
+      setTest(current => ({ ...current, [field]: { ok: false, error: t('Para testar, digite a senha (a salva não é enviada à tela).') } }))
       return
     }
     setTest(t => ({ ...t, [field]: 'busy' }))
@@ -66,77 +68,77 @@ export function CameraForm({ initial, isNew, hasPassword, defaultDir, submitLabe
   const TestOut = ({ field }: { field: string }) => {
     const r = test[field]
     if (!r) return null
-    if (r === 'busy') return <div className="muted"><span className="spin" />Conectando (até 15 s)…</div>
+    if (r === 'busy') return <div className="muted"><span className="spin" />{t('Conectando (até 15 s)…')}</div>
     return r.ok
-      ? <div><span className="ok">Funciona</span> <span className="muted">{r.width}×{r.height} {r.codec}</span><img className="thumb" src={r.image} alt="" /></div>
+      ? <div><span className="ok">{t('Funciona')}</span> <span className="muted">{r.width}×{r.height} {r.codec}</span><img className="thumb" src={r.image} alt="" /></div>
       : <div className="bad">{r.error}</div>
   }
 
   return (
     <form onSubmit={submit}>
       <div className="form">
-        <label className="f">Nome exibido
+        <label className="f">{t('Nome exibido')}
           <input required value={c.title} placeholder="Sala" onChange={e => {
             set('title', e.target.value)
             if (!nameTouched) set('name', slug(e.target.value))
           }} />
         </label>
-        <label className="f">Identificador {isNew ? '(a-z, 0-9, - e _)' : '(não muda)'}
+        <label className="f">{t('Identificador')} {isNew ? t('(a-z, 0-9, - e _)') : t('(não muda)')}
           <input required disabled={!isNew} value={c.name ?? ''} pattern="[a-z0-9_-]{1,32}" placeholder="sala"
             onChange={e => { setNameTouched(true); set('name', e.target.value) }} />
         </label>
-        <label className="f">Quando gravar
+        <label className="f">{t('Quando gravar')}
           <select value={c.record_mode} onChange={e => set('record_mode', e.target.value)}>
-            <option value="motion">Só com movimento</option>
-            <option value="continuous">Sempre</option>
+            <option value="motion">{t('Só com movimento')}</option>
+            <option value="continuous">{t('Sempre')}</option>
           </select>
         </label>
 
-        <label className="f full">Fluxo principal (gravação)
+        <label className="f full">{t('Fluxo principal (gravação)')}
           <div className="row">
             <input className="grow" required value={c.record_url} placeholder="rtsp://192.168.1.50:554/cam/realmonitor?channel=1&subtype=0"
               onChange={e => {
                 const s = splitCreds(e.target.value)
                 setC(prev => ({ ...prev, record_url: s.url, ...(s.user ? { username: s.user, password: s.pass } : {}) }))
               }} />
-            <button type="button" onClick={() => runTest('record_url')}>Testar</button>
+            <button type="button" onClick={() => runTest('record_url')}>{t('Testar')}</button>
           </div>
           <TestOut field="record_url" />
         </label>
-        <label className="f full">Fluxo secundário (ao vivo e movimento; vazio = usa o principal)
+        <label className="f full">{t('Fluxo secundário (ao vivo e movimento; vazio = usa o principal)')}
           <div className="row">
             <input className="grow" value={c.sub_url} placeholder="rtsp://192.168.1.50:554/cam/realmonitor?channel=1&subtype=1"
               onChange={e => set('sub_url', splitCreds(e.target.value).url)} />
-            <button type="button" onClick={() => runTest('sub_url')}>Testar</button>
+            <button type="button" onClick={() => runTest('sub_url')}>{t('Testar')}</button>
           </div>
           <TestOut field="sub_url" />
         </label>
 
-        <label className="f">Usuário
+        <label className="f">{t('Usuário')}
           <input value={c.username} autoComplete="off" onChange={e => set('username', e.target.value)} />
         </label>
-        <label className="f">Senha / chave de acesso
+        <label className="f">{t('Senha / chave de acesso')}
           <input type="password" value={c.password} autoComplete="new-password"
-            placeholder={hasPassword ? '•••••• (deixe vazio para manter)' : ''} onChange={e => set('password', e.target.value)} />
+            placeholder={hasPassword ? t('•••••• (deixe vazio para manter)') : ''} onChange={e => set('password', e.target.value)} />
         </label>
-        <label className="f">Pasta das gravações (opcional)
+        <label className="f">{t('Pasta das gravações (opcional)')}
           <input value={c.storage_path} placeholder={defaultDir || '/data/<identificador>'}
             onChange={e => set('storage_path', e.target.value.trim())} />
         </label>
       </div>
 
       <details>
-        <summary>Ajustes avançados</summary>
+        <summary>{t('Ajustes avançados')}</summary>
         <div className="form">
-          <label className="f">Sensibilidade: % da imagem que precisa mudar
+          <label className="f">{t('Sensibilidade: % da imagem que precisa mudar')}
             <input type="number" step="0.1" min="0.1" value={c.motion?.threshold_pct ?? ''} placeholder="1.0"
               onChange={e => setMotion('threshold_pct', e.target.value)} />
           </label>
-          <label className="f">Segundos sem movimento para encerrar o evento
+          <label className="f">{t('Segundos sem movimento para encerrar o evento')}
             <input type="number" min="1" value={c.motion?.hold_seconds ?? ''} placeholder="15"
               onChange={e => setMotion('hold_seconds', e.target.value)} />
           </label>
-          <label className="f">Margem antes / depois (s)
+          <label className="f">{t('Margem antes / depois (s)')}
             <div className="row">
               <input type="number" min="0" style={{ width: 90 }} value={c.motion?.pre_seconds ?? ''} placeholder="10"
                 onChange={e => setMotion('pre_seconds', e.target.value)} />
@@ -144,7 +146,7 @@ export function CameraForm({ initial, isNew, hasPassword, defaultDir, submitLabe
                 onChange={e => setMotion('post_seconds', e.target.value)} />
             </div>
           </label>
-          <label className="f">Ao vivo: quadros por segundo / largura
+          <label className="f">{t('Ao vivo: quadros por segundo / largura')}
             <div className="row">
               <input type="number" min="1" max="15" style={{ width: 90 }} value={c.live_fps ?? ''} placeholder="5"
                 onChange={e => set('live_fps', e.target.value ? Number(e.target.value) : undefined)} />
@@ -154,7 +156,7 @@ export function CameraForm({ initial, isNew, hasPassword, defaultDir, submitLabe
           </label>
           <label className="f" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <input type="checkbox" checked={!!c.audio} onChange={e => set('audio', e.target.checked)} />
-            Gravar áudio (converte para AAC, usa mais CPU)
+            {t('Gravar áudio (converte para AAC, usa mais CPU)')}
           </label>
         </div>
       </details>

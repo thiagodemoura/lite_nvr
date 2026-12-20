@@ -107,7 +107,7 @@ export const mediaUrl = (name: string, file: string) =>
   file.endsWith('.jpg') ? `media/${enc(name)}/snapshots/${file}` : `media/${enc(name)}/${file}`
 
 export const maskUrl = (u: string) => u.replace(/(:\/\/[^:/@]+:)[^@]*@/, '$1***@')
-export const fmtTime = (t: string) => new Date(t).toLocaleTimeString('pt-BR')
+export const fmtTime = (t: string, locale = 'pt-BR') => new Date(t).toLocaleTimeString(locale)
 export const fmtDur = (a: string, b: string) => {
   const s = Math.max(0, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 1000))
   return s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`

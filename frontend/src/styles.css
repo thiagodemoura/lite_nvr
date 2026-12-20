@@ -17,6 +17,8 @@ code { font-family: ui-monospace, monospace; font-size: 12px; background: var(--
 .nav a { color: var(--muted); padding: 6px 10px; border-radius: 6px; }
 .nav a.on, .nav a:hover { color: var(--text); background: var(--card); }
 .alarm { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.language select { padding: 5px 8px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 /* ---- comuns ---- */
 .page { padding: 16px; max-width: 1400px; margin: 0 auto; }

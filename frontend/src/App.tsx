@@ -6,6 +6,8 @@ import { DiscoverPage } from './pages/Discover'
 import { ManagePage } from './pages/Manage'
 import { EditPage } from './pages/Edit'
 import { BackupPage } from './pages/Backup'
+import { useI18n } from './i18n'
+import { useLiveStore } from './store'
 
 // Rotas por hash (#/descobrir), para funcionar em qualquer caminho sem
 // configuração extra no servidor ou no ingress.
@@ -21,19 +23,11 @@ function useHash() {
 
 export const go = (path: string) => { location.hash = path }
 
-const ALARM_LABEL: Record<AlarmState, string> = {
-  disarmed: 'Desarmado', armed_away: 'Armado (fora)', armed_home: 'Armado (em casa)', triggered: 'DISPARADO',
-}
-
 export interface Live { alarm: AlarmState | null; cameras: CameraStatus[]; refresh: () => void; offline: boolean }
 
 // Estado ao vivo compartilhado: atualiza a cada 2 s.
 function useLive(): Live {
-  const [alarm, setAlarm] = useState<AlarmState | null>(null)
-  const [cameras, setCameras] = useState<CameraStatus[]>([])
-  const [offline, setOffline] = useState(false)
-  const refresh = () =>
-    api.status().then(s => { setAlarm(s.alarm); setCameras(s.cameras); setOffline(false) }).catch(() => setOffline(true))
+  const { alarm, cameras, offline, refresh } = useLiveStore()
   useEffect(() => {
     refresh()
     const t = setInterval(refresh, 2000)
@@ -43,6 +37,7 @@ function useLive(): Live {
 }
 
 export function App() {
+  const { language, setLanguage, t } = useI18n()
   const hash = useHash()
   const live = useLive()
   const [path, query] = hash.split('?')
@@ -66,21 +61,30 @@ export function App() {
       <header className="top">
         <span className="brand"><i />LiteNVR</span>
         <nav className="nav">
-          {link('', 'Câmeras', ['', 'camera'])}
-          {link('descobrir', 'Procurar', ['descobrir'])}
-          {link('gerenciar', 'Gerenciar', ['gerenciar'])}
-          {link('backup', 'Backup e sistema', ['backup'])}
+          {link('', t('Câmeras'), ['', 'camera'])}
+          {link('descobrir', t('Procurar'), ['descobrir'])}
+          {link('gerenciar', t('Gerenciar'), ['gerenciar'])}
+          {link('backup', t('Backup e sistema'), ['backup'])}
           <a href="docs" target="_blank" rel="noreferrer">API ↗</a>
         </nav>
         <div className="alarm">
-          <span className="muted">Alarme</span>
-          <span className={'pill ' + (live.alarm ?? '')}>{live.alarm ? ALARM_LABEL[live.alarm] : '…'}</span>
-          <button onClick={() => api.alarm('ARM_AWAY').then(live.refresh)}>Armar (fora)</button>
-          <button onClick={() => api.alarm('ARM_HOME').then(live.refresh)}>Armar (em casa)</button>
-          <button onClick={() => api.alarm('DISARM').then(live.refresh)}>Desarmar</button>
+          <label className="language">
+            <span className="sr-only">{t('Idioma')}</span>
+            <select aria-label={t('Idioma')} value={language} onChange={e => setLanguage(e.target.value === 'en' ? 'en' : 'pt')}>
+              <option value="pt">Português</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+          <span className="muted">{t('Alarme')}</span>
+          <span className={'pill ' + (live.alarm ?? '')}>{live.alarm ? t({
+            disarmed: 'Desarmado', armed_away: 'Armado (fora)', armed_home: 'Armado (em casa)', triggered: 'DISPARADO',
+          }[live.alarm]) : '…'}</span>
+          <button onClick={() => api.alarm('ARM_AWAY').then(live.refresh)}>{t('Armar (fora)')}</button>
+          <button onClick={() => api.alarm('ARM_HOME').then(live.refresh)}>{t('Armar (em casa)')}</button>
+          <button onClick={() => api.alarm('DISARM').then(live.refresh)}>{t('Desarmar')}</button>
         </div>
       </header>
-      {live.offline && <div className="page"><div className="msg bad">Sem conexão com o LiteNVR. Tentando de novo…</div></div>}
+      {live.offline && <div className="page"><div className="msg bad">{t('Sem conexão com o LiteNVR. Tentando de novo…')}</div></div>}
       {page}
     </>
   )
