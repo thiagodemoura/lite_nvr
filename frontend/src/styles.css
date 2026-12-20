@@ -80,6 +80,14 @@ th { color: var(--muted); font-weight: 500; font-size: 12px; }
 /* ---- histórico ---- */
 .hist { display: grid; grid-template-columns: 1fr 320px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
 .player { background: #000; aspect-ratio: 16/9; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.player { position: relative; }
+.stamp { position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; border-radius: 4px; background: rgba(0, 0, 0, .6); color: #fff; font: 12px/1.6 ui-monospace, monospace; pointer-events: none; }
+.view .stamp { bottom: 8px; }
+.daybar { position: relative; height: 22px; margin-bottom: 26px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.daybar i { position: absolute; top: 3px; bottom: 3px; background: #3b82f6; opacity: .75; border-radius: 2px; min-width: 2px; }
+.daybar i.mv { background: #f59e0b; }
+.daybar b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; }
+.daybar span { position: absolute; top: 24px; transform: translateX(-50%); font-size: 11px; color: var(--muted); pointer-events: none; }
 .player video, .player img { width: 100%; height: 100%; object-fit: contain; }
 .list { max-height: 70vh; overflow: auto; border-left: 1px solid var(--line); }
 .li { padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }

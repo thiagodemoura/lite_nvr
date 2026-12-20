@@ -179,4 +179,9 @@ export const en: Record<TKey, string> = {
   'tokens.revoke': 'Revoke',
   'tokens.revokeTokenNameAnythingUsing': 'Revoke token "{name}"? Anything using it loses access.',
   'tokens.startsWith': 'Starts with',
+  'history.live': 'Live',
+  'history.go': 'Go',
+  'history.goToTime': 'Go to time',
+  'history.invalidTime': 'Invalid time. Use hh:mm or hh:mm:ss.',
+  'history.clickToSeek': 'Click to jump to that time',
 }

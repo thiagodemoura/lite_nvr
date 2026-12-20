@@ -177,6 +177,11 @@ export const pt = {
   'tokens.revoke': 'Revogar',
   'tokens.revokeTokenNameAnythingUsing': 'Revogar o token "{name}"? Quem usa esse token perde o acesso.',
   'tokens.startsWith': 'Início',
+  'history.live': 'Ao vivo',
+  'history.go': 'Ir',
+  'history.goToTime': 'Ir para a hora',
+  'history.invalidTime': 'Hora inválida. Use hh:mm ou hh:mm:ss.',
+  'history.clickToSeek': 'Clique para ir a esse horário',
 } as const
 
 export type TKey = keyof typeof pt
