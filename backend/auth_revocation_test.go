@@ -1,6 +1,7 @@
 package main
 
 import (
+	"litenvr/internal/config"
 	"net/http"
 	"strings"
 	"testing"
@@ -50,7 +51,7 @@ func TestTokenOfRemovedGoogleUserRejected(t *testing.T) {
 func TestAdminSessionDiesWhenPasswordChanges(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	mk := func(password string) http.Handler {
-		return newServer(&Config{Auth: &AuthConfig{User: "admin", Password: password, SessionKey: string(testKey)}}, nil, nil, tokenStore(t))
+		return newServer(&config.Config{Auth: &config.AuthConfig{User: "admin", Password: password, SessionKey: string(testKey)}}, nil, nil, tokenStore(t))
 	}
 	oldServer, newServer2 := mk("old-password"), mk("new-password")
 	rec := doJSON(oldServer, http.MethodPost, "/auth/admin", `{"user":"admin","password":"old-password"}`, nil)

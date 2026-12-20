@@ -4,7 +4,7 @@ Spec: `docs/superpowers/specs/2026-12-20-mvc-backend-design.md`. One line per fi
 
 - [x] 0 route-table test in `main` (routes_test.go)
 - [x] 1 `models`
-- [ ] 2 `config`
+- [x] 2 `config`
 - [ ] 3 `services`
 - [ ] 4 `views`
 - [ ] 5 `controllers` + `router`

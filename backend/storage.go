@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"litenvr/internal/config"
 	"litenvr/internal/models"
 	"log"
 	"os"
@@ -56,7 +57,7 @@ func overlaps(s models.Segment, evs []models.Event, pre, post time.Duration, kin
 	return false
 }
 
-func runCleaner(ctx context.Context, cfg *Config, reg *Registry) {
+func runCleaner(ctx context.Context, cfg *config.Config, reg *Registry) {
 	first := time.NewTimer(30 * time.Second)
 	defer first.Stop()
 	select {
@@ -82,7 +83,7 @@ type fileRef struct {
 	size  int64
 }
 
-func cleanOnce(cfg *Config, cams []*Camera) {
+func cleanOnce(cfg *config.Config, cams []*Camera) {
 	now := time.Now()
 	cutoff := now.AddDate(0, 0, -cfg.RetentionDays)
 	var keep []fileRef

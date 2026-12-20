@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"litenvr/internal/config"
 	"litenvr/internal/models"
 	"net/http"
 	"net/http/httptest"
@@ -124,7 +125,7 @@ func TestTokenNameValidation(t *testing.T) {
 
 func TestTokensWhenAuthDisabled(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newServer(&Config{}, nil, nil, tokenStore(t))
+	h := newServer(&config.Config{}, nil, nil, tokenStore(t))
 	for _, c := range []struct{ method, path, body string }{
 		{http.MethodGet, "/api/tokens", ""},
 		{http.MethodPost, "/api/tokens", `{"name":"x"}`},

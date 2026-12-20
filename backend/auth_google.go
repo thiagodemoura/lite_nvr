@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"litenvr/internal/config"
 	"log"
 	"net/http"
 	"strings"
@@ -27,12 +28,12 @@ const (
 // Provider discovery is lazy: no network at startup, so without internet
 // only the Google button fails and username/password sign-in keeps working.
 type googleAuth struct {
-	cfg  *GoogleConfig
+	cfg  *config.GoogleConfig
 	mu   sync.Mutex
 	prov *oidc.Provider
 }
 
-func newGoogleAuth(cfg *GoogleConfig) *googleAuth { return &googleAuth{cfg: cfg} }
+func newGoogleAuth(cfg *config.GoogleConfig) *googleAuth { return &googleAuth{cfg: cfg} }
 
 func (g *googleAuth) provider(ctx context.Context) (*oidc.Provider, error) {
 	g.mu.Lock()

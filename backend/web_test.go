@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"litenvr/internal/config"
 	"litenvr/internal/models"
 	"net/http"
 	"net/http/httptest"
@@ -35,7 +36,7 @@ func TestServerGinMiddleware(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	defer gin.SetMode(oldMode)
 
-	handler := newServer(&Config{Auth: &AuthConfig{User: "admin", Password: "secret"}}, nil, nil, nil)
+	handler := newServer(&config.Config{Auth: &config.AuthConfig{User: "admin", Password: "secret"}}, nil, nil, nil)
 
 	tests := []struct {
 		name       string
@@ -75,14 +76,14 @@ func TestServerGinMiddleware(t *testing.T) {
 	}
 }
 
-func testServer(t *testing.T, withGoogle bool) (http.Handler, *Config, *models.Store) {
+func testServer(t *testing.T, withGoogle bool) (http.Handler, *config.Config, *models.Store) {
 	t.Helper()
 	oldMode := gin.Mode()
 	gin.SetMode(gin.TestMode)
 	t.Cleanup(func() { gin.SetMode(oldMode) })
-	cfg := &Config{Auth: &AuthConfig{User: "admin", Password: "secret", SessionKey: string(testKey)}}
+	cfg := &config.Config{Auth: &config.AuthConfig{User: "admin", Password: "secret", SessionKey: string(testKey)}}
 	if withGoogle {
-		cfg.Auth.Google = &GoogleConfig{ClientID: "id", ClientSecret: "s", RedirectURL: "https://x/login/oauth2/code/google", AllowedEmails: []string{"alice@example.com"}}
+		cfg.Auth.Google = &config.GoogleConfig{ClientID: "id", ClientSecret: "s", RedirectURL: "https://x/login/oauth2/code/google", AllowedEmails: []string{"alice@example.com"}}
 	}
 	store := tokenStore(t)
 	return newServer(cfg, nil, nil, store), cfg, store
@@ -106,7 +107,7 @@ func withBearer(token string) func(*http.Request) {
 	return func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) }
 }
 
-func goodSession(cfg *Config, email, method string) string {
+func goodSession(cfg *config.Config, email, method string) string {
 	key := newAuthenticator(cfg.Auth, nil).sessionKeyFor(method)
 	return newSession(key, email, method, time.Now().Add(time.Hour))
 }
@@ -232,7 +233,7 @@ func TestBasicDeleteUnchanged(t *testing.T) {
 
 func TestAuthDisabledStaysOpen(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newServer(&Config{}, nil, nil, tokenStore(t))
+	h := newServer(&config.Config{}, nil, nil, tokenStore(t))
 	if rec := do(h, http.MethodGet, "/api/info", nil); rec.Code != http.StatusOK {
 		t.Fatalf("open server got %d", rec.Code)
 	}

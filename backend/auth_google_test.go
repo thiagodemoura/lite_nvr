@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"litenvr/internal/config"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -80,10 +81,10 @@ func (f *fakeOIDC) idToken(aud string) string {
 	return head + "." + body + "." + base64.RawURLEncoding.EncodeToString(sig)
 }
 
-func googleServer(t *testing.T, f *fakeOIDC) (http.Handler, *Config) {
+func googleServer(t *testing.T, f *fakeOIDC) (http.Handler, *config.Config) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	cfg := &Config{Auth: &AuthConfig{User: "admin", Password: "secret", SessionKey: string(testKey), Google: &GoogleConfig{
+	cfg := &config.Config{Auth: &config.AuthConfig{User: "admin", Password: "secret", SessionKey: string(testKey), Google: &config.GoogleConfig{
 		ClientID: "client-id", ClientSecret: "client-secret", Issuer: f.srv.URL,
 		RedirectURL: "https://nvr.test/login/oauth2/code/google", AllowedEmails: []string{"alice@example.com"},
 	}}}

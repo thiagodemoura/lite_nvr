@@ -1,6 +1,7 @@
 package main
 
 import (
+	"litenvr/internal/config"
 	"os"
 	"regexp"
 	"sort"
@@ -10,7 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func routeList(t *testing.T, cfg *Config) []string {
+func routeList(t *testing.T, cfg *config.Config) []string {
 	t.Helper()
 	oldMode := gin.Mode()
 	gin.SetMode(gin.TestMode)
@@ -70,12 +71,12 @@ var wantGoogleRoutes = []string{
 	"GET /login/oauth2/code/google",
 }
 
-func googleConfig() *Config {
-	return &Config{Auth: &AuthConfig{Google: &GoogleConfig{ClientID: "id", ClientSecret: "s", RedirectURL: "https://x/login/oauth2/code/google", AllowedEmails: []string{"a@b.c"}}}}
+func googleConfig() *config.Config {
+	return &config.Config{Auth: &config.AuthConfig{Google: &config.GoogleConfig{ClientID: "id", ClientSecret: "s", RedirectURL: "https://x/login/oauth2/code/google", AllowedEmails: []string{"a@b.c"}}}}
 }
 
 func TestRouteTableIsFrozen(t *testing.T) {
-	got := routeList(t, &Config{})
+	got := routeList(t, &config.Config{})
 	if strings.Join(got, "\n") != strings.Join(wantRoutes, "\n") {
 		t.Fatalf("route table changed.\n got: %v\nwant: %v", got, wantRoutes)
 	}
@@ -92,7 +93,7 @@ func TestGoogleRoutesOnlyWhenConfigured(t *testing.T) {
 			t.Errorf("missing %s with Google configured", r)
 		}
 	}
-	for _, r := range routeList(t, &Config{}) {
+	for _, r := range routeList(t, &config.Config{}) {
 		for _, g := range wantGoogleRoutes {
 			if r == g {
 				t.Errorf("%s registered without Google", g)

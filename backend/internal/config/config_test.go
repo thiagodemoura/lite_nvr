@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"os"
@@ -24,7 +24,7 @@ func TestLoadConfigExpandsGoogleSecrets(t *testing.T) {
 	t.Setenv("GOOGLE_CLIENT_SECRET", "the-secret")
 	t.Setenv("SESSION_KEY", "0123456789abcdef0123")
 
-	cfg, err := loadConfig(writeConfig(t, `{"auth":{"user":"admin","password":"pw","session_key":"${SESSION_KEY}","google":`+goodGoogle+`}}`))
+	cfg, err := Load(writeConfig(t, `{"auth":{"user":"admin","password":"pw","session_key":"${SESSION_KEY}","google":`+goodGoogle+`}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestLoadConfigDisablesBrokenGoogle(t *testing.T) {
 	}
 	for name, auth := range cases {
 		t.Run(name, func(t *testing.T) {
-			cfg, err := loadConfig(writeConfig(t, `{"auth":{"user":"admin","password":"pw",`+auth+`}}`))
+			cfg, err := Load(writeConfig(t, `{"auth":{"user":"admin","password":"pw",`+auth+`}}`))
 			if err != nil {
 				t.Fatalf("a broken google block must not stop startup: %v", err)
 			}
@@ -63,14 +63,14 @@ func TestLoadConfigDisablesBrokenGoogle(t *testing.T) {
 }
 
 func TestLoadConfigGeneratesSessionKeyWhenMissing(t *testing.T) {
-	cfg, err := loadConfig(writeConfig(t, `{"auth":{"user":"admin","password":"pw"}}`))
+	cfg, err := Load(writeConfig(t, `{"auth":{"user":"admin","password":"pw"}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(cfg.Auth.SessionKey) < 32 {
 		t.Fatalf("generated session key too short: %d", len(cfg.Auth.SessionKey))
 	}
-	other, _ := loadConfig(writeConfig(t, `{"auth":{"user":"admin","password":"pw"}}`))
+	other, _ := Load(writeConfig(t, `{"auth":{"user":"admin","password":"pw"}}`))
 	if strings.Compare(cfg.Auth.SessionKey, other.Auth.SessionKey) == 0 {
 		t.Fatal("generated session keys are not random")
 	}

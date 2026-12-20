@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"litenvr/internal/config"
 	"litenvr/internal/models"
 	"net/http"
 	"strconv"
@@ -35,13 +36,13 @@ func principalOf(r *http.Request) (principal, bool) {
 }
 
 type authenticator struct {
-	cfg   *AuthConfig
+	cfg   *config.AuthConfig
 	store *models.Store
 	key   []byte
 	now   func() time.Time
 }
 
-func newAuthenticator(cfg *AuthConfig, store *models.Store) *authenticator {
+func newAuthenticator(cfg *config.AuthConfig, store *models.Store) *authenticator {
 	a := &authenticator{cfg: cfg, store: store, now: time.Now}
 	if cfg != nil {
 		a.key = []byte(cfg.SessionKey)

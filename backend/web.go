@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"litenvr/internal/config"
 	"litenvr/internal/models"
 	"net"
 	"net/http"
@@ -34,7 +35,7 @@ var openapiYAML []byte
 var mediaRe = regexp.MustCompile(`^\d{8}-\d{6}\.(mp4|jpg)$`)
 
 type server struct {
-	cfg    *Config
+	cfg    *config.Config
 	reg    *Registry
 	alarm  *Alarm
 	store  *models.Store
@@ -49,7 +50,7 @@ func page(ctype string, body []byte) http.HandlerFunc {
 	}
 }
 
-func newServer(cfg *Config, reg *Registry, alarm *Alarm, store *models.Store) http.Handler {
+func newServer(cfg *config.Config, reg *Registry, alarm *Alarm, store *models.Store) http.Handler {
 	s := &server{cfg: cfg, reg: reg, alarm: alarm, store: store, auth: newAuthenticator(cfg.Auth, store)}
 	router := gin.New()
 	router.Use(gin.Recovery())

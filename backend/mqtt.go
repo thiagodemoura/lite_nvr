@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"litenvr/internal/config"
 	"log"
 	"net"
 	"os"
@@ -47,7 +48,7 @@ func mqttPacket(kind byte, body []byte) []byte {
 	return append(append([]byte{kind}, mqttLen(len(body))...), body...)
 }
 
-func mqttDial(cfg *MQTTConfig, clientID, willTopic string) (net.Conn, error) {
+func mqttDial(cfg *config.MQTTConfig, clientID, willTopic string) (net.Conn, error) {
 	conn, err := net.DialTimeout("tcp", cfg.Host, 5*time.Second)
 	if err != nil {
 		return nil, err
@@ -117,7 +118,7 @@ func (m *mqttClient) write(p []byte) error {
 // ---------- Home Assistant ----------
 
 type HA struct {
-	cfg   *MQTTConfig
+	cfg   *config.MQTTConfig
 	alarm *Alarm
 	reg   *Registry
 	cli   mqttClient

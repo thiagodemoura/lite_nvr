@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"litenvr/internal/config"
 	"litenvr/internal/models"
 	"log"
 	"os"
@@ -17,7 +18,7 @@ import (
 )
 
 type Registry struct {
-	cfg   *Config
+	cfg   *config.Config
 	hooks Hooks
 	ctx   context.Context
 	store *models.Store
@@ -31,7 +32,7 @@ type Registry struct {
 	OnRemove func(name string)
 }
 
-func newRegistry(ctx context.Context, cfg *Config, store *models.Store, hooks Hooks) *Registry {
+func newRegistry(ctx context.Context, cfg *config.Config, store *models.Store, hooks Hooks) *Registry {
 	return &Registry{cfg: cfg, hooks: hooks, ctx: ctx, store: store, byName: map[string]*Camera{}}
 }
 
