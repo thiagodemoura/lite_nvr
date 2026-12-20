@@ -224,7 +224,7 @@ func wsDiscover(ctx context.Context, wait time.Duration) []FoundDevice {
 type StreamCandidate struct {
 	Label  string `json:"label"`
 	URL    string `json:"url"`
-	Source string `json:"source"` // onvif | modelo
+	Source string `json:"source"` // onvif | model
 	Width  int    `json:"width,omitempty"`
 	Height int    `json:"height,omitempty"`
 	Codec  string `json:"codec,omitempty"`
@@ -386,7 +386,7 @@ func FindStreams(ctx context.Context, ip, onvifURL, user, pass string) *StreamsR
 		creds = url.UserPassword(user, pass).String() + "@"
 	}
 	for _, t := range urlTemplates {
-		res.Streams = append(res.Streams, StreamCandidate{Label: t.Label, URL: "rtsp://" + creds + ip + t.Path, Source: "modelo"})
+		res.Streams = append(res.Streams, StreamCandidate{Label: t.Label, URL: "rtsp://" + creds + ip + t.Path, Source: "model"})
 	}
 	return res
 }
