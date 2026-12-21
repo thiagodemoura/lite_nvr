@@ -5,15 +5,17 @@
 recording:
   enabled: false        # new cameras start out not recording
   retentionDays: 7
-  maxDiskGB: 0
+  maxDiskGB: 600        # GiB; keeps the 700Gi disk from filling up
 
-# Recordings in a folder on the node (adjust the path and the node name).
+# Recordings on the "touro" disk of node aires. A hostPath, because touro-pvc belongs to the
+# default namespace. The folder must be writable by uid 1000 (fsGroup does not apply); the disk
+# is NTFS, so this comes from the uid=1000,gid=1000 mount options on the node.
 recordings:
-  hostPath: ""          # e.g. /mnt/hd/cameras
-  size: 100Gi
+  mountPath: /data/usb
+  hostPath: /mnt/touro/litenvr
 
-# nodeSelector:
-#   kubernetes.io/hostname: NODE_NAME
+nodeSelector:
+  kubernetes.io/hostname: aires
 
 ingress:
   enabled: true
