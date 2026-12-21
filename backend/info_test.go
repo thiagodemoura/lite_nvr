@@ -3,17 +3,21 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
+
+	"litenvr/internal/config"
 )
 
-// The UI footer shows the version and commit; the commit comes from the build (-ldflags -X main.commit=...).
+// The UI footer shows the version and commit; the commit comes from the build (-ldflags -X main.commit=...),
+// so this test guards the wiring between the variables in main and the info route.
 func TestInfoReportsVersionAndBuildCommit(t *testing.T) {
 	old := commit
 	commit = "abc1234"
 	defer func() { commit = old }()
 
-	h, _, _ := testServer(t, false)
-	rec := do(h, http.MethodGet, "/api/info", basicAdmin)
+	rec := httptest.NewRecorder()
+	handler(&config.Config{}, nil, nil, nil).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/info", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("info got %d", rec.Code)
 	}

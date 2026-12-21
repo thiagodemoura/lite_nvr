@@ -1,4 +1,4 @@
-package main
+package router
 
 import (
 	"litenvr/internal/config"
@@ -103,7 +103,7 @@ func TestGoogleRoutesOnlyWhenConfigured(t *testing.T) {
 }
 
 func TestOpenAPIPathsAreRouted(t *testing.T) {
-	raw, err := os.ReadFile("openapi.yaml")
+	raw, err := os.ReadFile("../../openapi.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

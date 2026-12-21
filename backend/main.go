@@ -109,7 +109,7 @@ func main() {
 	wg.Add(1)
 	go func() { defer wg.Done(); services.RunCleaner(ctx, cfg, reg) }()
 
-	srv := &http.Server{Addr: cfg.Listen, Handler: newServer(cfg, reg, alarm, store), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: cfg.Listen, Handler: handler(cfg, reg, alarm, store), ReadHeaderTimeout: 10 * time.Second}
 	var exitCode atomic.Int32
 	go func() {
 		log.Printf("LiteNVR ouvindo em %s com %d câmera(s)", cfg.Listen, len(reg.All()))
