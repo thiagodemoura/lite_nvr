@@ -1,4 +1,4 @@
-package main
+package services
 
 import (
 	"crypto/hmac"
@@ -9,26 +9,26 @@ import (
 	"time"
 )
 
-var b64 = base64.RawURLEncoding
+var B64 = base64.RawURLEncoding
 
 // signValue returns base64url(payload) + "." + base64url(HMAC-SHA256).
-func signValue(key, payload []byte) string {
+func SignValue(key, payload []byte) string {
 	mac := hmac.New(sha256.New, key)
 	mac.Write(payload)
-	return b64.EncodeToString(payload) + "." + b64.EncodeToString(mac.Sum(nil))
+	return B64.EncodeToString(payload) + "." + B64.EncodeToString(mac.Sum(nil))
 }
 
 // verifyValue checks the signature (constant-time comparison) and returns the payload.
-func verifyValue(key []byte, value string) ([]byte, bool) {
+func VerifyValue(key []byte, value string) ([]byte, bool) {
 	parts := strings.Split(value, ".")
 	if len(parts) != 2 {
 		return nil, false
 	}
-	payload, err := b64.DecodeString(parts[0])
+	payload, err := B64.DecodeString(parts[0])
 	if err != nil {
 		return nil, false
 	}
-	sig, err := b64.DecodeString(parts[1])
+	sig, err := B64.DecodeString(parts[1])
 	if err != nil {
 		return nil, false
 	}
@@ -46,13 +46,13 @@ type sessionClaims struct {
 	Exp    int64  `json:"exp"`    // unix, seconds
 }
 
-func newSession(key []byte, sub, method string, exp time.Time) string {
+func NewSession(key []byte, sub, method string, exp time.Time) string {
 	payload, _ := json.Marshal(sessionClaims{Sub: sub, Method: method, Exp: exp.Unix()})
-	return signValue(key, payload)
+	return SignValue(key, payload)
 }
 
 func readSession(key []byte, value string, now time.Time) (sessionClaims, bool) {
-	payload, ok := verifyValue(key, value)
+	payload, ok := VerifyValue(key, value)
 	if !ok {
 		return sessionClaims{}, false
 	}

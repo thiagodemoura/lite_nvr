@@ -1,4 +1,4 @@
-package main
+package services
 
 // The alarm panel, in the style of Agent DVR: when armed, motion on a camera
 // with alerts on changes the state to "triggered" and saves a photo.
@@ -31,7 +31,10 @@ type Alarm struct {
 	alerting  map[string]bool
 }
 
-func newAlarm(store *models.Store, legacyFile string) *Alarm {
+// SetRegistry gives the alarm the cameras it watches.
+func (a *Alarm) SetRegistry(reg *Registry) { a.reg = reg }
+
+func NewAlarm(store *models.Store, legacyFile string) *Alarm {
 	a := &Alarm{store: store, mode: alarmDisarmed, alerting: map[string]bool{}}
 	// migrates the previous version's state.json
 	if raw, err := os.ReadFile(legacyFile); err == nil {

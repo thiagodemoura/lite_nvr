@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"litenvr/internal/config"
 	"litenvr/internal/models"
+	"litenvr/internal/services"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,7 +28,7 @@ func basicAdmin(r *http.Request) { r.SetBasicAuth("admin", "secret") }
 
 func cookieFrom(rec *httptest.ResponseRecorder) *http.Cookie {
 	for _, c := range rec.Result().Cookies() {
-		if c.Name == sessionCookie {
+		if c.Name == services.SessionCookie {
 			return c
 		}
 	}

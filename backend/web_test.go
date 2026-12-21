@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"litenvr/internal/config"
 	"litenvr/internal/models"
+	"litenvr/internal/services"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -100,7 +101,7 @@ func do(h http.Handler, method, path string, mod func(*http.Request)) *httptest.
 }
 
 func withCookie(value string) func(*http.Request) {
-	return func(r *http.Request) { r.AddCookie(&http.Cookie{Name: sessionCookie, Value: value}) }
+	return func(r *http.Request) { r.AddCookie(&http.Cookie{Name: services.SessionCookie, Value: value}) }
 }
 
 func withBearer(token string) func(*http.Request) {
@@ -108,8 +109,8 @@ func withBearer(token string) func(*http.Request) {
 }
 
 func goodSession(cfg *config.Config, email, method string) string {
-	key := newAuthenticator(cfg.Auth, nil).sessionKeyFor(method)
-	return newSession(key, email, method, time.Now().Add(time.Hour))
+	key := services.NewAuthenticator(cfg.Auth, nil).SessionKeyFor(method)
+	return services.NewSession(key, email, method, time.Now().Add(time.Hour))
 }
 
 func TestBearerTokenAuthenticates(t *testing.T) {
@@ -155,7 +156,7 @@ func TestTamperedCookieRejected(t *testing.T) {
 
 func TestCookieFromOtherKeyRejected(t *testing.T) {
 	h, _, _ := testServer(t, true)
-	v := newSession([]byte("some-other-key-0123456789abcdef"), "alice@example.com", "google", time.Now().Add(time.Hour))
+	v := services.NewSession([]byte("some-other-key-0123456789abcdef"), "alice@example.com", "google", time.Now().Add(time.Hour))
 	if rec := do(h, http.MethodGet, "/api/info", withCookie(v)); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("foreign cookie got %d", rec.Code)
 	}
@@ -163,7 +164,7 @@ func TestCookieFromOtherKeyRejected(t *testing.T) {
 
 func TestExpiredCookieRejected(t *testing.T) {
 	h, cfg, _ := testServer(t, true)
-	v := newSession([]byte(cfg.Auth.SessionKey), "alice@example.com", "google", time.Now().Add(-time.Minute))
+	v := services.NewSession([]byte(cfg.Auth.SessionKey), "alice@example.com", "google", time.Now().Add(-time.Minute))
 	if rec := do(h, http.MethodGet, "/api/info", withCookie(v)); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expired cookie got %d", rec.Code)
 	}

@@ -16,3 +16,5 @@ func tokenStore(t *testing.T) *models.Store {
 	t.Cleanup(func() { s.Close() })
 	return s
 }
+
+var testKey = []byte("0123456789abcdef0123456789abcdef")

@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"litenvr/internal/config"
+	"litenvr/internal/services"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -22,7 +23,7 @@ import (
 // fakeOIDC is a minimal OpenID provider: discovery, keys (RS256) and the exchange of a code for an ID token.
 type fakeOIDC struct {
 	srv       *httptest.Server
-	key       *rsa.PrivateKey
+	Key       *rsa.PrivateKey
 	email     string
 	verified  bool
 	nonce     string // nonce that goes into the ID token (the test copies the one from the redirect)
@@ -35,7 +36,7 @@ func newFakeOIDC(t *testing.T) *fakeOIDC {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fakeOIDC{key: key, email: "alice@example.com", verified: true}
+	f := &fakeOIDC{Key: key, email: "alice@example.com", verified: true}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{
@@ -47,7 +48,7 @@ func newFakeOIDC(t *testing.T) *fakeOIDC {
 		e := big.NewInt(int64(key.E)).Bytes()
 		json.NewEncoder(w).Encode(map[string]any{"keys": []map[string]string{{
 			"kty": "RSA", "kid": "k1", "alg": "RS256", "use": "sig",
-			"n": b64.EncodeToString(key.N.Bytes()), "e": b64.EncodeToString(e),
+			"n": services.B64.EncodeToString(key.N.Bytes()), "e": services.B64.EncodeToString(e),
 		}}})
 	})
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
@@ -57,7 +58,7 @@ func newFakeOIDC(t *testing.T) *fakeOIDC {
 			clientID = r.Form.Get("client_id")
 		}
 		sum := sha256.Sum256([]byte(r.Form.Get("code_verifier")))
-		if r.Form.Get("code_verifier") == "" || b64.EncodeToString(sum[:]) != f.challenge {
+		if r.Form.Get("code_verifier") == "" || services.B64.EncodeToString(sum[:]) != f.challenge {
 			http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
 			return
 		}
@@ -70,14 +71,14 @@ func newFakeOIDC(t *testing.T) *fakeOIDC {
 }
 
 func (f *fakeOIDC) idToken(aud string) string {
-	enc := func(v any) string { b, _ := json.Marshal(v); return b64.EncodeToString(b) }
+	enc := func(v any) string { b, _ := json.Marshal(v); return services.B64.EncodeToString(b) }
 	head := enc(map[string]string{"alg": "RS256", "kid": "k1", "typ": "JWT"})
 	body := enc(map[string]any{
 		"iss": f.srv.URL, "aud": aud, "sub": "123", "email": f.email, "email_verified": f.verified,
 		"nonce": f.nonce, "iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
 	})
 	sum := sha256.Sum256([]byte(head + "." + body))
-	sig, _ := rsa.SignPKCS1v15(rand.Reader, f.key, crypto.SHA256, sum[:])
+	sig, _ := rsa.SignPKCS1v15(rand.Reader, f.Key, crypto.SHA256, sum[:])
 	return head + "." + body + "." + base64.RawURLEncoding.EncodeToString(sig)
 }
 
@@ -109,7 +110,7 @@ func startLogin(t *testing.T, h http.Handler, f *fakeOIDC) loginResult {
 	}
 	var oauthCookie *http.Cookie
 	for _, c := range rec.Result().Cookies() {
-		if c.Name == oauthCookieName {
+		if c.Name == services.OauthCookieName {
 			oauthCookie = c
 		}
 	}

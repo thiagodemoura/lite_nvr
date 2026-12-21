@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"litenvr/internal/config"
 	"litenvr/internal/models"
+	"litenvr/internal/services"
 	"net"
 	"net/http"
 	"os"
@@ -36,11 +37,11 @@ var mediaRe = regexp.MustCompile(`^\d{8}-\d{6}\.(mp4|jpg)$`)
 
 type server struct {
 	cfg    *config.Config
-	reg    *Registry
-	alarm  *Alarm
+	reg    *services.Registry
+	alarm  *services.Alarm
 	store  *models.Store
-	auth   *authenticator
-	google *googleAuth
+	auth   *services.Authenticator
+	google *services.GoogleAuth
 }
 
 func page(ctype string, body []byte) http.HandlerFunc {
@@ -50,17 +51,17 @@ func page(ctype string, body []byte) http.HandlerFunc {
 	}
 }
 
-func newServer(cfg *config.Config, reg *Registry, alarm *Alarm, store *models.Store) http.Handler {
-	s := &server{cfg: cfg, reg: reg, alarm: alarm, store: store, auth: newAuthenticator(cfg.Auth, store)}
+func newServer(cfg *config.Config, reg *services.Registry, alarm *services.Alarm, store *models.Store) http.Handler {
+	s := &server{cfg: cfg, reg: reg, alarm: alarm, store: store, auth: services.NewAuthenticator(cfg.Auth, store)}
 	router := gin.New()
 	router.Use(gin.Recovery())
 	router.Use(func(c *gin.Context) {
 		r := c.Request
 		viaCookie := false
-		if s.auth.needsLogin(r.URL.Path) {
+		if s.auth.NeedsLogin(r.URL.Path) {
 			p, cookie, ok := s.auth.Authenticate(r)
 			if !ok {
-				if !s.auth.googleEnabled() {
+				if !s.auth.GoogleEnabled() {
 					c.Header("WWW-Authenticate", `Basic realm="LiteNVR"`)
 				}
 				httpError(c.Writer, http.StatusUnauthorized, "acesso negado")
@@ -68,12 +69,12 @@ func newServer(cfg *config.Config, reg *Registry, alarm *Alarm, store *models.St
 				return
 			}
 			viaCookie = cookie
-			c.Request = withPrincipal(r, p)
+			c.Request = services.WithPrincipal(r, p)
 			r = c.Request
 		} else if p, cookie, ok := s.auth.Authenticate(r); ok && cfg.Auth != nil {
 			// open path, but if there is a valid credential the identity is made available (e.g. /auth/logout)
 			viaCookie = cookie
-			c.Request = withPrincipal(r, p)
+			c.Request = services.WithPrincipal(r, p)
 			r = c.Request
 		}
 		if r.URL.Path != "/healthz" {
@@ -98,7 +99,7 @@ func newServer(cfg *config.Config, reg *Registry, alarm *Alarm, store *models.St
 	}
 	handle(http.MethodGet, "/docs", page("text/html; charset=utf-8", docsHTML))
 	if cfg.Auth != nil && cfg.Auth.Google != nil {
-		s.google = newGoogleAuth(cfg.Auth.Google)
+		s.google = services.NewGoogleAuth(cfg.Auth.Google)
 		handle(http.MethodGet, "/auth/google/login", s.googleLogin)
 		handle(http.MethodGet, "/login/oauth2/code/google", s.googleCallback)
 	}
@@ -153,7 +154,7 @@ func ginHandler(h http.HandlerFunc) gin.HandlerFunc {
 	}
 }
 
-func (s *server) cam(h func(http.ResponseWriter, *http.Request, *Camera)) http.HandlerFunc {
+func (s *server) cam(h func(http.ResponseWriter, *http.Request, *services.Camera)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c := s.reg.Get(r.PathValue("name"))
 		if c == nil {
@@ -191,7 +192,7 @@ func (s *server) setAlarm(w http.ResponseWriter, r *http.Request) {
 }
 
 // setFlag: POST /api/cameras/sala/record  {"on": true}
-func (s *server) setFlag(w http.ResponseWriter, r *http.Request, c *Camera) {
+func (s *server) setFlag(w http.ResponseWriter, r *http.Request, c *services.Camera) {
 	var body struct {
 		On *bool `json:"on"`
 	}
@@ -207,7 +208,7 @@ func (s *server) setFlag(w http.ResponseWriter, r *http.Request, c *Camera) {
 	writeJSON(w, c.Status())
 }
 
-func (s *server) saveSnapshot(w http.ResponseWriter, r *http.Request, c *Camera) {
+func (s *server) saveSnapshot(w http.ResponseWriter, r *http.Request, c *services.Camera) {
 	name, err := c.SaveSnapshot()
 	if err != nil {
 		httpError(w, http.StatusServiceUnavailable, err.Error())
@@ -216,7 +217,7 @@ func (s *server) saveSnapshot(w http.ResponseWriter, r *http.Request, c *Camera)
 	writeJSON(w, map[string]string{"file": name, "url": "media/" + c.Name() + "/snapshots/" + name})
 }
 
-func (s *server) snapshot(w http.ResponseWriter, r *http.Request, c *Camera) {
+func (s *server) snapshot(w http.ResponseWriter, r *http.Request, c *services.Camera) {
 	img := c.Snapshot()
 	if img == nil {
 		httpError(w, http.StatusServiceUnavailable, "sem imagem no momento")
@@ -228,7 +229,7 @@ func (s *server) snapshot(w http.ResponseWriter, r *http.Request, c *Camera) {
 }
 
 // live delivers MJPEG (multipart), accepted by browsers and by Home Assistant's MJPEG integration.
-func (s *server) live(w http.ResponseWriter, r *http.Request, c *Camera) {
+func (s *server) live(w http.ResponseWriter, r *http.Request, c *services.Camera) {
 	ch := c.Subscribe()
 	defer c.Unsubscribe(ch)
 	w.Header().Set("Content-Type", "multipart/x-mixed-replace; boundary=frame")
@@ -266,27 +267,27 @@ func (s *server) live(w http.ResponseWriter, r *http.Request, c *Camera) {
 func dayRange(r *http.Request) (time.Time, time.Time) {
 	d, err := time.ParseInLocation("2006-01-02", r.URL.Query().Get("date"), time.Local)
 	if err != nil {
-		d = dayStart(time.Now())
+		d = services.DayStart(time.Now())
 	}
 	return d, d.AddDate(0, 0, 1)
 }
 
-func (s *server) recordings(w http.ResponseWriter, r *http.Request, c *Camera) {
+func (s *server) recordings(w http.ResponseWriter, r *http.Request, c *services.Camera) {
 	from, to := dayRange(r)
 	evs := c.Events(from, to)
 	out := []models.Segment{}
-	for _, seg := range listSegments(c.dir) {
+	for _, seg := range services.ListSegments(c.Dir()) {
 		if seg.Start.Before(from) || !seg.Start.Before(to) {
 			continue
 		}
-		seg.Motion = overlaps(seg, evs, 0, 0, "motion")
+		seg.Motion = services.Overlaps(seg, evs, 0, 0, "motion")
 		out = append(out, seg)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Start.After(out[j].Start) })
 	writeJSON(w, out)
 }
 
-func (s *server) events(w http.ResponseWriter, r *http.Request, c *Camera) {
+func (s *server) events(w http.ResponseWriter, r *http.Request, c *services.Camera) {
 	from, to := dayRange(r)
 	evs := c.Events(from, to)
 	if evs == nil {
@@ -296,9 +297,9 @@ func (s *server) events(w http.ResponseWriter, r *http.Request, c *Camera) {
 	writeJSON(w, evs)
 }
 
-func (s *server) snapshots(w http.ResponseWriter, r *http.Request, c *Camera) {
+func (s *server) snapshots(w http.ResponseWriter, r *http.Request, c *services.Camera) {
 	from, to := dayRange(r)
-	ents, _ := filepathGlob(filepath.Join(c.dir, "snapshots", "*.jpg"))
+	ents, _ := filepathGlob(filepath.Join(c.Dir(), "snapshots", "*.jpg"))
 	out := []string{}
 	for _, p := range ents {
 		name := filepath.Base(p)
@@ -311,13 +312,13 @@ func (s *server) snapshots(w http.ResponseWriter, r *http.Request, c *Camera) {
 	writeJSON(w, out)
 }
 
-func (s *server) media(w http.ResponseWriter, r *http.Request, c *Camera) {
+func (s *server) media(w http.ResponseWriter, r *http.Request, c *services.Camera) {
 	file := r.PathValue("file")
 	if !mediaRe.MatchString(file) {
 		http.NotFound(w, r)
 		return
 	}
-	dir := c.dir
+	dir := c.Dir()
 	if strings.HasSuffix(file, ".jpg") {
 		dir = filepath.Join(dir, "snapshots")
 	}
@@ -338,7 +339,7 @@ func httpError(w http.ResponseWriter, code int, msg string) {
 }
 
 func (s *server) discoveryDefaults(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]string{"subnet": defaultSubnet()})
+	writeJSON(w, map[string]string{"subnet": services.DefaultSubnet()})
 }
 
 func (s *server) discoveryScan(w http.ResponseWriter, r *http.Request) {
@@ -347,19 +348,19 @@ func (s *server) discoveryScan(w http.ResponseWriter, r *http.Request) {
 	}
 	json.NewDecoder(r.Body).Decode(&body)
 	if body.Subnet == "" {
-		body.Subnet = defaultSubnet()
+		body.Subnet = services.DefaultSubnet()
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	devs, err := Discover(ctx, body.Subnet)
+	devs, err := services.Discover(ctx, body.Subnet)
 	if err != nil {
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	used := map[string]string{}
 	for _, c := range s.reg.All() {
-		used[hostOf(c.cfg.RecordURL)] = c.Name()
-		used[hostOf(c.cfg.SubURL)] = c.Name()
+		used[services.HostOf(c.Config().RecordURL)] = c.Name()
+		used[services.HostOf(c.Config().SubURL)] = c.Name()
 	}
 	for i := range devs {
 		devs[i].Configured = used[devs[i].IP]
@@ -383,7 +384,7 @@ func (s *server) discoveryStreams(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusBadRequest, "endereço ONVIF deve começar com http://")
 		return
 	}
-	writeJSON(w, FindStreams(r.Context(), body.IP, body.ONVIF, body.User, body.Password))
+	writeJSON(w, services.FindStreams(r.Context(), body.IP, body.ONVIF, body.User, body.Password))
 }
 
 func (s *server) discoveryTest(w http.ResponseWriter, r *http.Request) {
@@ -391,7 +392,7 @@ func (s *server) discoveryTest(w http.ResponseWriter, r *http.Request) {
 		URL string `json:"url"`
 	}
 	json.NewDecoder(r.Body).Decode(&body)
-	writeJSON(w, TestStream(r.Context(), s.cfg.FFmpeg, body.URL))
+	writeJSON(w, services.TestStream(r.Context(), s.cfg.FFmpeg, body.URL))
 }
 
 func (s *server) addCamera(w http.ResponseWriter, r *http.Request) {
@@ -410,7 +411,7 @@ func (s *server) addCamera(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(c.Status())
 }
 
-func (s *server) removeCamera(w http.ResponseWriter, r *http.Request, c *Camera) {
+func (s *server) removeCamera(w http.ResponseWriter, r *http.Request, c *services.Camera) {
 	if err := s.reg.Remove(c.Name()); err != nil {
 		httpError(w, http.StatusConflict, err.Error())
 		return
@@ -430,7 +431,7 @@ type CameraView struct {
 }
 
 func (s *server) view(rec models.CameraRecord) CameraView {
-	v := CameraView{CameraRecord: rec, HasPassword: rec.Password != "", Dir: s.reg.dirFor(rec)}
+	v := CameraView{CameraRecord: rec, HasPassword: rec.Password != "", Dir: s.reg.DirFor(rec)}
 	if c := s.reg.Get(rec.Name); c != nil {
 		st := c.Status()
 		v.Status = &st
@@ -459,7 +460,7 @@ func (s *server) listCameras(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
-func (s *server) cameraConfig(w http.ResponseWriter, r *http.Request, c *Camera) {
+func (s *server) cameraConfig(w http.ResponseWriter, r *http.Request, c *services.Camera) {
 	rec, err := s.store.GetCamera(c.Name())
 	if err != nil {
 		httpError(w, http.StatusNotFound, err.Error())
@@ -468,7 +469,7 @@ func (s *server) cameraConfig(w http.ResponseWriter, r *http.Request, c *Camera)
 	writeJSON(w, s.view(rec))
 }
 
-func (s *server) updateCamera(w http.ResponseWriter, r *http.Request, c *Camera) {
+func (s *server) updateCamera(w http.ResponseWriter, r *http.Request, c *services.Camera) {
 	var cc models.CameraConfig
 	if err := json.NewDecoder(r.Body).Decode(&cc); err != nil {
 		httpError(w, http.StatusBadRequest, "JSON inválido")

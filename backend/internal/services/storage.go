@@ -1,4 +1,4 @@
-package main
+package services
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 var segRe = regexp.MustCompile(`^(\d{8}-\d{6})\.mp4$`)
 
 // listSegments reads a camera's recorded segments, in chronological order.
-func listSegments(dir string) []models.Segment {
+func ListSegments(dir string) []models.Segment {
 	ents, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
@@ -45,7 +45,7 @@ func listSegments(dir string) []models.Segment {
 	return segs
 }
 
-func overlaps(s models.Segment, evs []models.Event, pre, post time.Duration, kind string) bool {
+func Overlaps(s models.Segment, evs []models.Event, pre, post time.Duration, kind string) bool {
 	for _, e := range evs {
 		if kind != "" && e.Kind != kind {
 			continue
@@ -57,7 +57,7 @@ func overlaps(s models.Segment, evs []models.Event, pre, post time.Duration, kin
 	return false
 }
 
-func runCleaner(ctx context.Context, cfg *config.Config, reg *Registry) {
+func RunCleaner(ctx context.Context, cfg *config.Config, reg *Registry) {
 	first := time.NewTimer(30 * time.Second)
 	defer first.Stop()
 	select {
@@ -108,7 +108,7 @@ func cleanOnce(cfg *config.Config, cams []*Camera) {
 		if motionMode {
 			evs = c.Events(cutoff, now)
 		}
-		for _, s := range listSegments(c.dir) {
+		for _, s := range ListSegments(c.dir) {
 			if s.Recording {
 				continue
 			}
@@ -116,7 +116,7 @@ func cleanOnce(cfg *config.Config, cams []*Camera) {
 			switch {
 			case s.Start.Before(cutoff):
 				del(p, s.Size)
-			case motionMode && now.Sub(s.End) > grace && !overlaps(s, evs, pre, post, ""):
+			case motionMode && now.Sub(s.End) > grace && !Overlaps(s, evs, pre, post, ""):
 				del(p, s.Size)
 			default:
 				keep = append(keep, fileRef{p, s.Start, s.Size})

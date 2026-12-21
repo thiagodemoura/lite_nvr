@@ -1,4 +1,4 @@
-package main
+package services
 
 // The camera registry, backed by the SQLite database. Cameras from the config
 // file (source=config) are synchronized on every start; the ones created in
@@ -32,7 +32,7 @@ type Registry struct {
 	OnRemove func(name string)
 }
 
-func newRegistry(ctx context.Context, cfg *config.Config, store *models.Store, hooks Hooks) *Registry {
+func NewRegistry(ctx context.Context, cfg *config.Config, store *models.Store, hooks Hooks) *Registry {
 	return &Registry{cfg: cfg, hooks: hooks, ctx: ctx, store: store, byName: map[string]*Camera{}}
 }
 
@@ -48,7 +48,7 @@ func (r *Registry) Get(name string) *Camera {
 	return r.byName[name]
 }
 
-func (r *Registry) dirFor(rec models.CameraRecord) string {
+func (r *Registry) DirFor(rec models.CameraRecord) string {
 	if rec.StoragePath != "" {
 		return rec.StoragePath
 	}
@@ -57,7 +57,7 @@ func (r *Registry) dirFor(rec models.CameraRecord) string {
 
 // start creates and starts a camera object from the database record.
 func (r *Registry) start(rec models.CameraRecord) *Camera {
-	c := newCamera(rec, r.dirFor(rec), r.cfg.FFmpeg, r.cfg.SegmentSeconds, r.hooks)
+	c := newCamera(rec, r.DirFor(rec), r.cfg.FFmpeg, r.cfg.SegmentSeconds, r.hooks)
 	c.persist = func(flag string, on bool) {
 		if err := r.store.SetFlag(rec.Name, flag, on); err != nil {
 			log.Printf("[%s] não consegui salvar %s no banco: %v", rec.Name, flag, err)
@@ -168,7 +168,7 @@ func (r *Registry) prepare(cc *models.CameraConfig) error {
 	if err := models.NormalizeCamera(cc); err != nil {
 		return err
 	}
-	dir := r.dirFor(models.CameraRecord{CameraConfig: *cc})
+	dir := r.DirFor(models.CameraRecord{CameraConfig: *cc})
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("não consegui criar a pasta de gravação %s: %v", dir, err)
 	}

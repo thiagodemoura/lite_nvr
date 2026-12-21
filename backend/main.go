@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"litenvr/internal/config"
 	"litenvr/internal/models"
+	"litenvr/internal/services"
 	"log"
 	"net/http"
 	"os"
@@ -68,37 +69,30 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	alarm := newAlarm(store, filepath.Join(cfg.DataDir, "state.json"))
-	var ha *HA
+	alarm := services.NewAlarm(store, filepath.Join(cfg.DataDir, "state.json"))
+	var ha *services.HA
 	if cfg.MQTT != nil {
-		ha = &HA{cfg: cfg.MQTT, alarm: alarm, lastSnap: map[string]time.Time{}}
+		ha = services.NewHA(cfg.MQTT, alarm)
 	}
-	hooks := Hooks{
-		Motion: func(c *Camera, on bool) {
+	hooks := services.Hooks{
+		Motion: func(c *services.Camera, on bool) {
 			if ha != nil {
-				ha.onChanged(c)
+				ha.OnChanged(c)
 			}
 			alarm.Refresh()
 		},
-		Changed: func(c *Camera) {
+		Changed: func(c *services.Camera) {
 			if ha != nil {
-				ha.onChanged(c)
+				ha.OnChanged(c)
 			}
 			alarm.Refresh()
 		},
 	}
 
-	reg := newRegistry(ctx, cfg, store, hooks)
-	alarm.reg = reg
-	alarm.onChange = func(state string) {
-		if ha != nil {
-			ha.publishAlarm(state)
-		}
-	}
+	reg := services.NewRegistry(ctx, cfg, store, hooks)
+	alarm.SetRegistry(reg)
 	if ha != nil {
-		ha.reg = reg
-		reg.OnAdd = func(c *Camera) { ha.announceCamera(c) }
-		reg.OnRemove = ha.removeCamera
+		ha.Attach(reg)
 	}
 	if err := reg.Load(); err != nil {
 		log.Fatal(err)
@@ -113,7 +107,7 @@ func main() {
 		go func() { defer wg.Done(); ha.Run(ctx) }()
 	}
 	wg.Add(1)
-	go func() { defer wg.Done(); runCleaner(ctx, cfg, reg) }()
+	go func() { defer wg.Done(); services.RunCleaner(ctx, cfg, reg) }()
 
 	srv := &http.Server{Addr: cfg.Listen, Handler: newServer(cfg, reg, alarm, store), ReadHeaderTimeout: 10 * time.Second}
 	var exitCode atomic.Int32

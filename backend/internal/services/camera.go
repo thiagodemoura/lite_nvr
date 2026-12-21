@@ -1,4 +1,4 @@
-package main
+package services
 
 import (
 	"bytes"
@@ -88,6 +88,12 @@ func (c *Camera) recordURL() string { return c.effectiveURL(c.cfg.RecordURL) }
 func (c *Camera) subURL() string    { return c.effectiveURL(c.cfg.SubURL) }
 
 func (c *Camera) Name() string { return c.cfg.Name }
+
+// Dir is the folder with the camera's recordings, events and snapshots.
+func (c *Camera) Dir() string { return c.dir }
+
+// Config returns the camera definition (with the stream URLs, without credentials applied).
+func (c *Camera) Config() models.CameraConfig { return c.cfg }
 
 func (c *Camera) Start(ctx context.Context, wg *sync.WaitGroup) {
 	if err := os.MkdirAll(c.dir, 0o755); err != nil {
@@ -658,7 +664,7 @@ func (c *Camera) appendEvent(e models.Event) {
 func (c *Camera) Events(from, to time.Time) []models.Event {
 	var out []models.Event
 	c.evMu.Lock()
-	for d := dayStart(from).AddDate(0, 0, -1); !d.After(to); d = d.AddDate(0, 0, 1) {
+	for d := DayStart(from).AddDate(0, 0, -1); !d.After(to); d = d.AddDate(0, 0, 1) {
 		raw, err := os.ReadFile(c.eventFile(d))
 		if err != nil {
 			continue
@@ -686,7 +692,7 @@ func (c *Camera) Events(from, to time.Time) []models.Event {
 	return out
 }
 
-func dayStart(t time.Time) time.Time {
+func DayStart(t time.Time) time.Time {
 	y, m, d := t.Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, t.Location())
 }

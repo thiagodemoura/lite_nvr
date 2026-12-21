@@ -1,4 +1,4 @@
-package main
+package services
 
 // Camera discovery on the local network:
 //   1. WS-Discovery (ONVIF multicast) and a subnet scan on the RTSP port;
@@ -40,7 +40,7 @@ type FoundDevice struct {
 }
 
 // defaultSubnet suggests the machine's /24 subnet (prefers 192.168.x.x).
-func defaultSubnet() string {
+func DefaultSubnet() string {
 	var best string
 	addrs, _ := net.InterfaceAddrs()
 	for _, a := range addrs {
@@ -451,7 +451,7 @@ func TestStream(ctx context.Context, ffmpeg, rawURL string) TestResult {
 }
 
 // hostOf extracts the IP from a camera URL (to mark the ones already configured).
-func hostOf(raw string) string {
+func HostOf(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return ""

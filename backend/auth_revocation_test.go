@@ -2,6 +2,7 @@ package main
 
 import (
 	"litenvr/internal/config"
+	"litenvr/internal/services"
 	"net/http"
 	"strings"
 	"testing"
@@ -69,7 +70,7 @@ func TestAdminSessionDiesWhenPasswordChanges(t *testing.T) {
 
 func TestGoogleCookieCannotPassAsAdmin(t *testing.T) {
 	h, cfg, _ := testServer(t, true)
-	forged := newSession([]byte(cfg.Auth.SessionKey), "admin", "admin", time.Now().Add(time.Hour)) // signed only with the base key
+	forged := services.NewSession([]byte(cfg.Auth.SessionKey), "admin", "admin", time.Now().Add(time.Hour)) // signed only with the base key
 	if rec := do(h, http.MethodGet, "/api/info", withCookie(forged)); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("admin cookie signed with the base key got %d, want 401", rec.Code)
 	}

@@ -1,4 +1,4 @@
-package main
+package services
 
 // A minimal MQTT 3.1.1 client (QoS 0) and the Home Assistant integration through
 // MQTT discovery. The entities it creates mimic Agent DVR's: alarm panel,
@@ -125,6 +125,21 @@ type HA struct {
 
 	snapMu   sync.Mutex
 	lastSnap map[string]time.Time
+}
+
+// NewHA builds the Home Assistant bridge; call Attach before Run.
+func NewHA(cfg *config.MQTTConfig, alarm *Alarm) *HA {
+	return &HA{cfg: cfg, alarm: alarm, lastSnap: map[string]time.Time{}}
+}
+
+// Attach connects the bridge to the registry (new and removed cameras are announced)
+// and to the alarm (state changes are published).
+func (h *HA) Attach(reg *Registry) {
+	h.reg = reg
+	h.alarm.reg = reg
+	h.alarm.onChange = h.publishAlarm
+	reg.OnAdd = h.announceCamera
+	reg.OnRemove = h.removeCamera
 }
 
 func (h *HA) topic(parts ...string) string { return h.cfg.Prefix + "/" + strings.Join(parts, "/") }
@@ -340,7 +355,7 @@ func (h *HA) announceCamera(c *Camera) {
 	pub(dp+"/button/"+id+"_snapshot/config", map[string]any{
 		"name": "Tirar foto", "unique_id": id + "_snapshot_btn", "icon": "mdi:camera",
 		"device": dev, "availability": avail, "command_topic": h.topic(c.cfg.Name, "set", "snapshot")})
-	h.onChanged(c)
+	h.OnChanged(c)
 	h.sendSnapshot(c)
 }
 
@@ -356,7 +371,7 @@ func (h *HA) removeCamera(name string) {
 }
 
 // onChanged publishes a camera's current state (retained topics).
-func (h *HA) onChanged(c *Camera) {
+func (h *HA) OnChanged(c *Camera) {
 	s := c.Status()
 	for k, v := range map[string]bool{"enabled": s.Enabled, "record": s.RecordEnabled,
 		"motion_detection": s.MotionEnabled, "alerts": s.AlertsEnabled, "motion": s.Motion,
