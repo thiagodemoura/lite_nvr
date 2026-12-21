@@ -104,7 +104,7 @@ Values accept `${VARIABLE}` so they can come from environment variables or Secre
 
 With `auth` configured there are three ways to sign in, all with full access:
 
-1. **Administrator (username and password, HTTP Basic).** Always works, even without internet: it is the emergency door. In Helm the password is in `NVR_PASSWORD` (`kubectl -n cameras get secret nvr-litenvr -o jsonpath='{.data.NVR_PASSWORD}' | base64 -d`).
+1. **Administrator (username and password).** Always works, even without internet: it is the emergency door. In the UI it is a login form that sets a session cookie, so "Sign out" always works; scripts can still send HTTP Basic in the `Authorization` header. The server never asks the browser for Basic credentials (a browser would cache them). In Helm the password is in `NVR_PASSWORD` (`kubectl -n cameras get secret nvr-litenvr -o jsonpath='{.data.NVR_PASSWORD}' | base64 -d`).
 2. **Personal access token**, for integrations such as Home Assistant. Create one under **Backup & system → Access tokens** (a name and an optional expiry). The value is shown only once; the database keeps just its hash. Use `Authorization: Bearer lnvr_…`. Revoking a token cuts access immediately. A token cannot create or delete other tokens.
 3. **Google sign-in**, for people using the UI. Only the e-mails on the list get in (case-insensitive), and the e-mail must be verified with Google.
 

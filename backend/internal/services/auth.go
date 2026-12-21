@@ -121,21 +121,18 @@ func (a *Authenticator) ClearSessionCookie(w http.ResponseWriter, r *http.Reques
 	})
 }
 
-// needsLogin says whether the path requires credentials. The UI shell (HTML and assets) is open
-// when Google sign-in is on, so the login screen can load; nothing in it is secret.
+// NeedsLogin says whether the path requires credentials. The UI shell (HTML and assets) is always open,
+// so the login form can load; nothing in it is secret. Only the API, media and docs are closed.
 func (a *Authenticator) NeedsLogin(path string) bool {
 	if a.cfg == nil || path == "/healthz" || strings.HasPrefix(path, "/auth/") || strings.HasPrefix(path, "/login/oauth2/") {
 		return false
 	}
-	if a.GoogleEnabled() {
-		for _, p := range []string{"/api/", "/media/", "/docs", "/openapi.yaml"} {
-			if strings.HasPrefix(path, p) {
-				return true
-			}
+	for _, p := range []string{"/api/", "/media/", "/docs", "/openapi.yaml"} {
+		if strings.HasPrefix(path, p) {
+			return true
 		}
-		return false
 	}
-	return true
+	return false
 }
 
 func WithPrincipal(r *http.Request, p Principal) *http.Request {

@@ -180,32 +180,39 @@ func TestBasicStillWorks(t *testing.T) {
 	}
 }
 
-func TestWWWAuthenticateOnlyWithoutGoogle(t *testing.T) {
-	h, _, _ := testServer(t, false)
-	rec := do(h, http.MethodGet, "/api/info", nil)
-	if rec.Code != http.StatusUnauthorized || rec.Header().Get("WWW-Authenticate") != `Basic realm="LiteNVR"` {
-		t.Fatalf("without google: %d %q", rec.Code, rec.Header().Get("WWW-Authenticate"))
-	}
-	h, _, _ = testServer(t, true)
-	rec = do(h, http.MethodGet, "/api/info", nil)
-	if rec.Code != http.StatusUnauthorized || rec.Header().Get("WWW-Authenticate") != "" {
-		t.Fatalf("with google: %d %q", rec.Code, rec.Header().Get("WWW-Authenticate"))
+// The server never asks the browser for Basic credentials: the browser would cache them
+// and keep sending them, which hides the "Sign out" button. Sign-in is the login form.
+func TestNeverChallengesWithBasic(t *testing.T) {
+	for _, google := range []bool{false, true} {
+		h, _, _ := testServer(t, google)
+		rec := do(h, http.MethodGet, "/api/info", nil)
+		if rec.Code != http.StatusUnauthorized || rec.Header().Get("WWW-Authenticate") != "" {
+			t.Fatalf("google=%v: %d %q", google, rec.Code, rec.Header().Get("WWW-Authenticate"))
+		}
 	}
 }
 
-func TestStaticShellOpenOnlyWithGoogle(t *testing.T) {
-	h, _, _ := testServer(t, true)
-	if rec := do(h, http.MethodGet, "/", nil); rec.Code != http.StatusOK {
-		t.Fatalf("shell with google got %d", rec.Code)
-	}
-	for _, path := range []string{"/api/status", "/media/x/y.mp4", "/docs", "/openapi.yaml"} {
-		if rec := do(h, http.MethodGet, path, nil); rec.Code != http.StatusUnauthorized {
-			t.Fatalf("%s with google got %d, want 401", path, rec.Code)
+// The UI shell is open whenever sign-in is on, so the login form can load; the API stays closed.
+func TestStaticShellOpenWhenAuthIsOn(t *testing.T) {
+	for _, google := range []bool{false, true} {
+		h, _, _ := testServer(t, google)
+		if rec := do(h, http.MethodGet, "/", nil); rec.Code != http.StatusOK {
+			t.Fatalf("shell (google=%v) got %d", google, rec.Code)
+		}
+		for _, path := range []string{"/api/status", "/media/x/y.mp4", "/docs", "/openapi.yaml"} {
+			if rec := do(h, http.MethodGet, path, nil); rec.Code != http.StatusUnauthorized {
+				t.Fatalf("%s (google=%v) got %d, want 401", path, google, rec.Code)
+			}
 		}
 	}
-	h, _, _ = testServer(t, false)
-	if rec := do(h, http.MethodGet, "/", nil); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("shell without google got %d, want 401", rec.Code)
+}
+
+// Scripts and the Home Assistant integration can still send Basic in the Authorization header.
+func TestBasicHeaderStillAccepted(t *testing.T) {
+	h, _, _ := testServer(t, false)
+	rec := do(h, http.MethodGet, "/api/info", func(r *http.Request) { r.SetBasicAuth("admin", "secret") })
+	if rec.Code != http.StatusOK {
+		t.Fatalf("basic header got %d", rec.Code)
 	}
 }
 

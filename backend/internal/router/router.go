@@ -48,9 +48,7 @@ func New(o Options) http.Handler {
 		if auth.NeedsLogin(r.URL.Path) {
 			p, cookie, ok := auth.Authenticate(r)
 			if !ok {
-				if !auth.GoogleEnabled() {
-					c.Header("WWW-Authenticate", `Basic realm="LiteNVR"`)
-				}
+				// No "WWW-Authenticate": a Basic challenge makes the browser cache the password and hide "Sign out".
 				views.HTTPError(c.Writer, http.StatusUnauthorized, "acesso negado")
 				c.Abort()
 				return

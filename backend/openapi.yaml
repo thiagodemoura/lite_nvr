@@ -7,7 +7,7 @@ info:
 
     - All commands (POST/PUT) require `Content-Type: application/json`.
     - If `auth` is configured there are three ways to sign in (all with full access):
-      username and password (HTTP Basic), a personal access token (`Authorization: Bearer lnvr_…`,
+      username and password (login form, or HTTP Basic in the `Authorization` header for scripts), a personal access token (`Authorization: Bearer lnvr_…`,
       created at `/api/tokens` or in the UI) and Google sign-in (session cookie).
     - The same controls exist over MQTT: `litenvr/<camera>/set/<control>` with `ON`/`OFF`
       and `litenvr/alarm/set` with `ARM_AWAY`, `ARM_HOME` or `DISARM`.
