@@ -10,12 +10,14 @@ import (
 
 // RestoreController serves the routes under its prefix (see docs/superpowers/specs/2026-12-20-mvc-backend-design.md).
 type RestoreController struct {
-	reg *services.Registry
+	reg     *services.Registry
+	cleaner *services.Cleaner
 }
 
-func NewRestoreController(reg *services.Registry) *RestoreController {
+func NewRestoreController(reg *services.Registry, cleaner *services.Cleaner) *RestoreController {
 	return &RestoreController{
-		reg: reg,
+		reg:     reg,
+		cleaner: cleaner,
 	}
 }
 
@@ -37,6 +39,9 @@ func (ctl *RestoreController) Restore(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		views.HTTPError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	if ctl.cleaner != nil {
+		ctl.cleaner.Reload()
 	}
 	views.WriteJSON(w, stats)
 }

@@ -7,6 +7,7 @@ import { DiscoverPage } from './pages/Discover'
 import { ManagePage } from './pages/Manage'
 import { EditPage } from './pages/Edit'
 import { BackupPage } from './pages/Backup'
+import { SettingsPage } from './pages/Settings'
 import { useI18n, type TKey } from './i18n'
 import { useLiveStore } from './store'
 
@@ -51,6 +52,7 @@ function Main({ me, onLogout }: { me: AuthMe; onLogout: () => void }) {
   else if (parts[0] === 'descobrir') page = <DiscoverPage onSaved={live.refresh} />
   else if (parts[0] === 'gerenciar' && parts[1]) page = <EditPage name={decodeURIComponent(parts[1])} onSaved={live.refresh} />
   else if (parts[0] === 'gerenciar') page = <ManagePage live={live} />
+  else if (parts[0] === 'configuracoes') page = <SettingsPage />
   else if (parts[0] === 'backup') page = <BackupPage onRestored={live.refresh} />
   else page = <CamerasPage live={live} />
 
@@ -67,6 +69,7 @@ function Main({ me, onLogout }: { me: AuthMe; onLogout: () => void }) {
           {link('', t('app.cameras'), ['', 'camera'])}
           {link('descobrir', t('common.discover'), ['descobrir'])}
           {link('gerenciar', t('app.manage'), ['gerenciar'])}
+          {link('configuracoes', t('app.settings'), ['configuracoes'])}
           {link('backup', t('common.backupSystem'), ['backup'])}
           <a href="docs" target="_blank" rel="noreferrer">API ↗</a>
         </nav>

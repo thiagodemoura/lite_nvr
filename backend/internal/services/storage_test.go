@@ -39,7 +39,7 @@ func TestCleanOnceDeletesSegmentsPastRetention(t *testing.T) {
 	now := time.Now()
 	old := putSegment(t, c, now.AddDate(0, 0, -8), now.AddDate(0, 0, -8).Add(5*time.Minute), 10)
 	recent := putSegment(t, c, now.Add(-time.Hour), now.Add(-55*time.Minute), 10)
-	cleanOnce(&config.Config{RetentionDays: 7}, []*Camera{c})
+	cleanOnce(&config.Config{RetentionDays: 7}, models.RetentionSettings{}, []*Camera{c})
 	if exists(old) {
 		t.Error("segment older than the retention was kept")
 	}
@@ -53,7 +53,7 @@ func TestCleanOnceNeverDeletesTheSegmentBeingWritten(t *testing.T) {
 	now := time.Now()
 	// still growing: modified a few seconds ago, so Recording is true even though it started before the cutoff
 	live := putSegment(t, c, now.AddDate(0, 0, -8), now.Add(-2*time.Second), 10)
-	cleanOnce(&config.Config{RetentionDays: 7}, []*Camera{c})
+	cleanOnce(&config.Config{RetentionDays: 7}, models.RetentionSettings{}, []*Camera{c})
 	if !exists(live) {
 		t.Error("the segment still being written was deleted")
 	}
@@ -66,7 +66,7 @@ func TestCleanOnceMotionModeKeepsOnlySegmentsWithEvents(t *testing.T) {
 	without := putSegment(t, c, now.Add(-2*time.Hour), now.Add(-2*time.Hour+5*time.Minute), 10)
 	tooRecent := putSegment(t, c, now.Add(-2*time.Minute), now.Add(-time.Minute), 10) // inside the grace period
 	c.appendEvent(models.Event{Start: now.Add(-3*time.Hour + time.Minute), End: now.Add(-3*time.Hour + 2*time.Minute), Kind: models.EventMotion})
-	cleanOnce(&config.Config{RetentionDays: 7}, []*Camera{c})
+	cleanOnce(&config.Config{RetentionDays: 7}, models.RetentionSettings{}, []*Camera{c})
 	if !exists(withEvent) {
 		t.Error("segment with motion was deleted")
 	}
@@ -82,7 +82,7 @@ func TestCleanOnceContinuousModeKeepsSegmentsWithoutEvents(t *testing.T) {
 	c := testCamera(t, "continuous", 5, 10)
 	now := time.Now()
 	p := putSegment(t, c, now.Add(-2*time.Hour), now.Add(-2*time.Hour+5*time.Minute), 10)
-	cleanOnce(&config.Config{RetentionDays: 7}, []*Camera{c})
+	cleanOnce(&config.Config{RetentionDays: 7}, models.RetentionSettings{}, []*Camera{c})
 	if !exists(p) {
 		t.Error("continuous recording was deleted for having no motion")
 	}
@@ -95,7 +95,7 @@ func TestCleanOnceDiskLimitDeletesOldestFirstAcrossCameras(t *testing.T) {
 	middle := putSegment(t, b, now.Add(-4*time.Hour), now.Add(-4*time.Hour+time.Minute), 1000)
 	newest := putSegment(t, a, now.Add(-3*time.Hour), now.Add(-3*time.Hour+time.Minute), 1000)
 	// limit of ~2000 bytes with 3000 on disk: only the oldest has to go
-	cleanOnce(&config.Config{RetentionDays: 7, MaxDiskGB: 2000.0 / (1 << 30)}, []*Camera{a, b})
+	cleanOnce(&config.Config{RetentionDays: 7, MaxDiskGB: 2000.0 / (1 << 30)}, models.RetentionSettings{}, []*Camera{a, b})
 	if exists(oldest) {
 		t.Error("the oldest segment survived the disk limit")
 	}
@@ -121,7 +121,7 @@ func TestCleanOnceRemovesOldSnapshotsAndEventFiles(t *testing.T) {
 	os.WriteFile(oldEvents, []byte("{}\n"), 0o644)
 	os.WriteFile(newEvents, []byte("{}\n"), 0o644)
 
-	cleanOnce(&config.Config{RetentionDays: 7}, []*Camera{c})
+	cleanOnce(&config.Config{RetentionDays: 7}, models.RetentionSettings{}, []*Camera{c})
 	if exists(oldSnap) || !exists(newSnap) {
 		t.Errorf("snapshots: old kept=%v new kept=%v", exists(oldSnap), exists(newSnap))
 	}

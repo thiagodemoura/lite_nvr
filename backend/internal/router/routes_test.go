@@ -31,6 +31,7 @@ func routeList(t *testing.T, cfg *config.Config) []string {
 // The route table is frozen so that moving code between packages cannot drop or rename a route.
 var wantRoutes = []string{
 	"DELETE /api/cameras/:name",
+	"DELETE /api/cameras/:name/recordings/:file",
 	"DELETE /api/tokens/:id",
 	"GET /api/auth/me",
 	"GET /api/backup",
@@ -44,6 +45,7 @@ var wantRoutes = []string{
 	"GET /api/cameras/:name/snapshots",
 	"GET /api/discovery/defaults",
 	"GET /api/info",
+	"GET /api/settings",
 	"GET /api/status",
 	"GET /api/tokens",
 	"GET /auth/methods",
@@ -64,6 +66,7 @@ var wantRoutes = []string{
 	"POST /auth/admin",
 	"POST /auth/logout",
 	"PUT /api/cameras/:name",
+	"PUT /api/settings",
 }
 
 var wantGoogleRoutes = []string{

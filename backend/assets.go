@@ -23,10 +23,10 @@ var docsHTML []byte
 var openapiYAML []byte
 
 // handler wires the routes with the embedded assets and the build information.
-func handler(cfg *config.Config, reg *services.Registry, alarm *services.Alarm, store *models.Store) http.Handler {
+func handler(cfg *config.Config, reg *services.Registry, alarm *services.Alarm, store *models.Store, cleaner *services.Cleaner) http.Handler {
 	dist, _ := fs.Sub(distFS, "web/dist")
 	return router.New(router.Options{
-		Config: cfg, Registry: reg, Alarm: alarm, Store: store,
+		Config: cfg, Registry: reg, Alarm: alarm, Store: store, Cleaner: cleaner,
 		Version: version, Commit: commit,
 		Dist: http.FS(dist), DocsHTML: docsHTML, OpenAPI: openapiYAML,
 	})

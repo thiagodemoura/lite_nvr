@@ -17,7 +17,7 @@ func TestInfoReportsVersionAndBuildCommit(t *testing.T) {
 	defer func() { commit = old }()
 
 	rec := httptest.NewRecorder()
-	handler(&config.Config{}, nil, nil, nil).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/info", nil))
+	handler(&config.Config{}, nil, nil, nil, nil).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/info", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("info got %d", rec.Code)
 	}

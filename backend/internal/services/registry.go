@@ -232,7 +232,7 @@ func (r *Registry) Update(name string, cc models.CameraConfig) (*Camera, error) 
 	return c, nil
 }
 
-// Remove stops and deletes a camera. Recordings stay on disk.
+// Remove stops and deletes a camera. Recordings stay on disk (see RemoveWithRecordings).
 func (r *Registry) Remove(name string) error {
 	rec, err := r.store.GetCamera(name)
 	if err != nil {
@@ -249,6 +249,32 @@ func (r *Registry) Remove(name string) error {
 	if r.OnRemove != nil {
 		r.OnRemove(name)
 	}
+	return nil
+}
+
+// RemoveWithRecordings removes a camera and deletes what it recorded. A folder that
+// another camera also records to is left alone.
+func (r *Registry) RemoveWithRecordings(name string) error {
+	rec, err := r.store.GetCamera(name)
+	if err != nil {
+		return err
+	}
+	if err := r.Remove(name); err != nil { // stops FFmpeg first
+		return err
+	}
+	dir := filepath.Clean(r.DirFor(rec))
+	others, err := r.store.ListCameras()
+	if err != nil {
+		log.Printf("[%s] gravações mantidas em %s: %v", name, dir, err)
+		return nil
+	}
+	for _, o := range others {
+		if filepath.Clean(r.DirFor(o)) == dir {
+			log.Printf("[%s] gravações mantidas: a câmera %s usa a mesma pasta", name, o.Name)
+			return nil
+		}
+	}
+	deleteRecordings(name, dir)
 	return nil
 }
 
@@ -302,8 +328,43 @@ func (r *Registry) Restore(b models.Backup, mode string) (map[string]int, error)
 			}
 		}
 	}
+	if err := r.restoreRetention(b.Settings, mode); err != nil {
+		return stats, err
+	}
 	log.Printf("restauração (%s): %v", mode, stats)
 	return stats, nil
+}
+
+// restoreRetention applies the backup's retention and schedule: "merge" adds them to
+// the current ones, "replace" swaps them. A backup without any leaves them alone.
+func (r *Registry) restoreRetention(saved map[string]string, mode string) error {
+	from, present := models.RetentionFromSettings(saved)
+	if !present {
+		return nil
+	}
+	rs, err := r.store.Retention()
+	if err != nil {
+		return err
+	}
+	if mode == "replace" {
+		rs = models.RetentionSettings{Cameras: map[string]int{}}
+	}
+	if from.DefaultDays > 0 {
+		rs.DefaultDays = from.DefaultDays
+	}
+	if from.CleanupCron != "" {
+		rs.CleanupCron = from.CleanupCron
+	}
+	for name, days := range from.Cameras {
+		if _, err := r.store.GetCamera(name); err == nil {
+			rs.Cameras[name] = days
+		}
+	}
+	if err := rs.Validate(); err != nil {
+		log.Printf("restauração: retenção ignorada: %v", err)
+		return nil
+	}
+	return r.store.SaveRetention(rs)
 }
 
 func (r *Registry) Wait() { r.wg.Wait() }

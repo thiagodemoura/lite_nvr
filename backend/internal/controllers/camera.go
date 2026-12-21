@@ -6,7 +6,9 @@ import (
 	"litenvr/internal/models"
 	"litenvr/internal/services"
 	"litenvr/internal/views"
+	"log"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -142,6 +144,34 @@ func (ctl *CameraController) Recordings(w http.ResponseWriter, r *http.Request) 
 	views.WriteJSON(w, out)
 }
 
+// DeleteRecording: DELETE /api/cameras/sala/recordings/20260101-100000.mp4
+// Only a file that shows up in the listing can be deleted, never the one still being written.
+func (ctl *CameraController) DeleteRecording(w http.ResponseWriter, r *http.Request) {
+	c := camera(ctl.reg, w, r)
+	if c == nil {
+		return
+	}
+	file := r.PathValue("file")
+	for _, seg := range services.ListSegments(c.Dir()) {
+		if seg.File != file {
+			continue
+		}
+		if seg.Recording {
+			views.HTTPError(w, http.StatusConflict, "este trecho ainda está sendo gravado")
+			return
+		}
+		if err := os.Remove(filepath.Join(c.Dir(), seg.File)); err != nil && !os.IsNotExist(err) {
+			log.Printf("[%s] não consegui apagar %s: %v", c.Name(), seg.File, err)
+			views.HTTPError(w, http.StatusInternalServerError, "não consegui apagar a gravação")
+			return
+		}
+		log.Printf("[%s] gravação apagada: %s", c.Name(), seg.File)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	views.HTTPError(w, http.StatusNotFound, "gravação não encontrada")
+}
+
 func (ctl *CameraController) Events(w http.ResponseWriter, r *http.Request) {
 	c := camera(ctl.reg, w, r)
 	if c == nil {
@@ -198,7 +228,7 @@ func (ctl *CameraController) Delete(w http.ResponseWriter, r *http.Request) {
 	if c == nil {
 		return
 	}
-	if err := ctl.reg.Remove(c.Name()); err != nil {
+	if err := ctl.reg.RemoveWithRecordings(c.Name()); err != nil {
 		views.HTTPError(w, http.StatusConflict, err.Error())
 		return
 	}

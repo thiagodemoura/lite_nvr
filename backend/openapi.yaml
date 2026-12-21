@@ -39,6 +39,39 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Info" }
 
+  /api/settings:
+    get:
+      tags: [Status]
+      summary: Retention (default and per camera) and the cleanup schedule
+      operationId: getSettings
+      responses:
+        "200":
+          description: >-
+            default_days (0 = the configuration's config_days), max_days, cleanup_cron ("" = every interval_seconds),
+            next_run, and cameras [{name, title, days}] where days 0 = the default.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    put:
+      tags: [Status]
+      summary: Changes retention and the cleanup schedule
+      description: Absent fields stay as they are; 0 days means "use the default". Older recordings are deleted at the next cleanup.
+      operationId: updateSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                default_days: { type: integer, minimum: 0, maximum: 3650 }
+                cleanup_cron: { type: string, example: "0 3 * * *" }
+                cameras:
+                  type: object
+                  additionalProperties: { type: integer, minimum: 0, maximum: 3650 }
+      responses:
+        "200": { description: The saved settings, as in the GET }
+        "400": { description: Invalid days, cron expression or camera name }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
   /api/status:
     get:
       tags: [Status]
@@ -132,7 +165,7 @@ paths:
     delete:
       tags: [Cameras]
       summary: Removes a camera added through the API or the UI
-      description: Cameras from the config file cannot be removed here. Recordings stay on disk.
+      description: Cameras from the config file cannot be removed here. Its recordings, snapshots and event logs are permanently deleted, unless another camera records to the same folder.
       operationId: removeCamera
       parameters: [{ $ref: "#/components/parameters/CameraName" }]
       responses:
@@ -214,6 +247,20 @@ paths:
                   removidas: { type: integer }
                   ignoradas: { type: integer }
         "400": { $ref: "#/components/responses/BadRequest" }
+
+  /api/cameras/{name}/recordings/{file}:
+    delete:
+      tags: [Recordings]
+      summary: Deletes one recording permanently
+      operationId: deleteRecording
+      parameters:
+        - { $ref: "#/components/parameters/CameraName" }
+        - { name: file, in: path, required: true, schema: { type: string, example: "20260101-100000.mp4" } }
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: Unknown camera or recording }
+        "409": { description: The recording is still being written }
 
   /api/cameras/{name}/{flag}:
     post:

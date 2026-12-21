@@ -1,7 +1,6 @@
 package services
 
 import (
-	"context"
 	"litenvr/internal/config"
 	"litenvr/internal/models"
 	"log"
@@ -57,24 +56,41 @@ func Overlaps(s models.Segment, evs []models.Event, pre, post time.Duration, kin
 	return false
 }
 
-func RunCleaner(ctx context.Context, cfg *config.Config, reg *Registry) {
-	first := time.NewTimer(30 * time.Second)
-	defer first.Stop()
-	select {
-	case <-ctx.Done():
-		return
-	case <-first.C:
-	}
-	t := time.NewTicker(time.Duration(cfg.CleanupSeconds) * time.Second)
-	defer t.Stop()
-	for {
-		cleanOnce(cfg, reg.All())
-		select {
-		case <-ctx.Done():
+var (
+	snapshotRe  = regexp.MustCompile(`^\d{8}-\d{6}\.jpg$`)
+	eventFileRe = regexp.MustCompile(`^events-\d{8}\.jsonl$`)
+)
+
+// deleteRecordings deletes the files LiteNVR wrote in a camera's folder, and the folder
+// if nothing else is left. Anything else stays: the folder may be one the user chose.
+func deleteRecordings(camera, dir string) {
+	removed := 0
+	purge := func(d string, re *regexp.Regexp) {
+		ents, err := os.ReadDir(d)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				log.Printf("[%s] não consegui ler %s: %v", camera, d, err)
+			}
 			return
-		case <-t.C:
+		}
+		for _, e := range ents {
+			if e.IsDir() || !re.MatchString(e.Name()) {
+				continue
+			}
+			if err := os.Remove(filepath.Join(d, e.Name())); err != nil {
+				log.Printf("[%s] não consegui apagar %s: %v", camera, e.Name(), err)
+				continue
+			}
+			removed++
 		}
 	}
+	snapshots := filepath.Join(dir, "snapshots")
+	purge(snapshots, snapshotRe)
+	purge(dir, segRe)
+	purge(dir, eventFileRe)
+	os.Remove(snapshots) // both only succeed when empty
+	os.Remove(dir)
+	log.Printf("[%s] %d arquivo(s) da câmera removida apagado(s)", camera, removed)
 }
 
 type fileRef struct {
@@ -83,9 +99,8 @@ type fileRef struct {
 	size  int64
 }
 
-func cleanOnce(cfg *config.Config, cams []*Camera) {
+func cleanOnce(cfg *config.Config, rs models.RetentionSettings, cams []*Camera) {
 	now := time.Now()
-	cutoff := now.AddDate(0, 0, -cfg.RetentionDays)
 	var keep []fileRef
 	removed, freed := 0, int64(0)
 	del := func(p string, size int64) {
@@ -103,6 +118,7 @@ func cleanOnce(cfg *config.Config, cams []*Camera) {
 		post := time.Duration(mc.PostSeconds) * time.Second
 		// Waits long enough for an event right afterwards to still be able to "save" the segment.
 		grace := pre + post + 60*time.Second
+		cutoff := now.AddDate(0, 0, -rs.Days(c.cfg.Name, cfg.RetentionDays))
 		motionMode := c.cfg.RecordMode == "motion"
 		var evs []models.Event
 		if motionMode {

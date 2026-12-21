@@ -87,7 +87,7 @@ litenvr/
 │       ├── store.ts          zustand live state (alarm + cameras)
 │       ├── timeline.ts       pure time/seek helpers (tested)
 │       ├── i18n.tsx, i18n/   typed translation keys: pt.ts is the key set, en.ts is Record<TKey,string>
-│       ├── pages/            Cameras, History, Discover, Manage, Edit, Backup
+│       ├── pages/            Cameras, History, Discover, Manage, Edit, Settings, Backup
 │       └── components/       LoginPage, Tokens, CameraForm, NowStamp
 ├── custom_components/litenvr/  Home Assistant integration (Python, manifest 0.2.1)
 ├── charts/litenvr/           Helm chart (LiteNVR + Mosquitto)
@@ -211,7 +211,7 @@ sequenceDiagram
 - **Add a camera setting:** `CameraConfig`/`CameraRecord` (`main.go`, `store.go`), `normalizeCamera`, `Registry.Update`, `CameraForm.tsx`, OpenAPI schema.
 - **Change authentication:** `auth.go` (`Authenticate`, `needsLogin`), `auth_google.go`, middleware in `web.go`; tests in `auth_*_test.go`.
 - **Add a UI string:** add the key to `frontend/src/i18n/pt.ts` and `en.ts`; use `t('area.key')`.
-- **Change recording or motion:** `camera.go` (`recordOnce`, `analyzeOnce`, `motionDetector`), retention in `storage.go`.
+- **Change recording or motion:** `camera.go` (`recordOnce`, `analyzeOnce`, `motionDetector`), retention in `storage.go`, its settings in `models/retention.go` and schedule in `services/cleaner.go`.
 - **Add a Home Assistant entity:** a platform file in `custom_components/litenvr/`, register it in `PLATFORMS` in `__init__.py`, and add MQTT discovery in `mqtt.go` if it should also exist over MQTT.
 - **Release the image:** merge to `main` (CI builds `sha-<7>`), then `IMAGE_TAG=sha-<7> bash deploy/deploy.sh`.
 - **Release the HA integration:** bump `manifest.json`, then `git tag homeassistant-vX.Y.Z && git push origin homeassistant-vX.Y.Z`; update the files in the separate `home-assistant` chart to deploy.

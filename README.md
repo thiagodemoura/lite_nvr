@@ -50,7 +50,7 @@ Most-used values (see `values.yaml`):
 | Value | Default | What for |
 |---|---|---|
 | `recording.enabled` | `false` | New cameras start out recording |
-| `recording.retentionDays` | `7` | Days to keep |
+| `recording.retentionDays` | `7` | Days to keep, until changed on the Settings screen (default and per camera) |
 | `recording.maxDiskGB` | `0` | Total limit; the oldest files are deleted |
 | `recordings.hostPath` / `existingClaim` / `size` | 100 Gi PVC | Where recordings live |
 | `extraVolumes` / `extraVolumeMounts` | — | Other disks, for cameras with their own folder |
@@ -87,7 +87,7 @@ go mod tidy && go build -o litenvr .
 | `data_dir` | `/data` | Database, snapshots and events |
 | `recordings_dir` | = `data_dir` | Recordings; also `-recordings` or `LITENVR_RECORDINGS` |
 | `db_path` | `data_dir/litenvr.db` | SQLite database |
-| `retention_days` | `7` | Days to keep |
+| `retention_days` | `7` | Days to keep, until changed on the Settings screen (default and per camera) |
 | `max_disk_gb` | `0` (no limit) | Total limit for recordings |
 | `segment_seconds` | `300` | Length of each MP4 file |
 | `auth` | — | Sign-in (username and password, tokens and Google, see [Login and access](#login-and-access)); without a password the program does not start |

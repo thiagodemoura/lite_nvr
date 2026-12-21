@@ -8,7 +8,7 @@ import { PlayerControls } from '../components/PlayerControls'
 import { barSpans, dayStartMs, nextSegment, parseClock, previousSegment, relativeSeek, segmentAt, SKIP_SECONDS, stepSpeed } from '../timeline'
 
 type Tab = 'rec' | 'ev' | 'snap'
-type Item = { key: string; label: React.ReactNode; detail: string; onClick?: () => void }
+type Item = { key: string; label: React.ReactNode; detail: string; onClick?: () => void; onDelete?: () => void }
 
 export function HistoryPage({ name, live }: { name: string; live: Live; query?: string }) {
   const { t, locale } = useI18n()
@@ -21,6 +21,8 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
   const [segs, setSegs] = useState<Segment[]>([])
   const [clock, setClock] = useState<number | null>(null) // real instant of the frame that is playing
   const [goTo, setGoTo] = useState('')
+  const [deleted, setDeleted] = useState(0) // bumped to reload the day after a deletion
+  const [error, setError] = useState('')
   const videoRef = useRef<HTMLVideoElement>(null)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1) // kept across clips
@@ -70,6 +72,18 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
     if (videoRef.current) videoRef.current.playbackRate = s
   }
 
+  const remove = async (seg: Segment) => {
+    if (!confirm(t('history.deleteRecordingFromTime', { time: fmtTime(seg.start, locale) }))) return
+    setError('')
+    try {
+      await api.deleteRecording(name, seg.file)
+      // close the player if it was showing the deleted file
+      setMedia(m => (m.seg?.file === seg.file ? { kind: 'none', src: '' } : m))
+      setClock(null)
+    } catch (e) { setError((e as Error).message) }
+    setDeleted(n => n + 1)
+  }
+
   const goLive = () => { setSel(''); setClock(null); setMedia({ kind: 'live', src: liveUrl(name) }) }
 
   // Keyboard: space, arrows (±10 s), < and > (speed). Ignored while typing or on a focused control.
@@ -107,7 +121,7 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
   // The day's files feed the day bar and the search by time.
   useEffect(() => {
     api.recordings(name, date).then(setSegs).catch(() => setSegs([]))
-  }, [name, date])
+  }, [name, date, deleted])
 
   useEffect(() => {
     setItems(null)
@@ -119,6 +133,7 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
           label: <>{fmtTime(s.start, locale)} {s.motion && <span className="tag">{t('history.motion')}</span>}</>,
           detail: s.recording ? t('history.recording') : `${duration(s.start, s.end)} · ${(s.size / 1048576).toFixed(1)} MB`,
           onClick: s.recording ? undefined : () => play(s.file, s),
+          onDelete: s.recording ? undefined : () => remove(s),
         })))
       } else if (tab === 'ev') {
         const evs: MotionEvent[] = await api.events(name, date)
@@ -140,7 +155,7 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
     }
     load().catch(() => setItems([]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, date, tab, locale])
+  }, [name, date, tab, locale, deleted])
 
   return (
     <div className="page">
@@ -175,6 +190,7 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
           {[0, 6, 12, 18, 24].map(h => <span key={h} style={{ left: `${(h / 24) * 100}%` }}>{String(h).padStart(2, '0')}:00</span>)}
         </div>
       )}
+      {error && <div className="msg bad">{error}</div>}
       <div className="hist">
         <div className="player">
           {media.kind === 'video' && (
@@ -196,6 +212,10 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
             <div key={it.key} className={'li' + (sel === it.key ? ' sel' : '')} onClick={it.onClick}
               style={{ cursor: it.onClick ? 'pointer' : 'default' }}>
               <span>{it.label}</span><span className="muted">{it.detail}</span>
+              {it.onDelete && (
+                <button className="del" title={t('history.deleteRecording')} aria-label={t('history.deleteRecording')}
+                  onClick={e => { e.stopPropagation(); it.onDelete!() }}>🗑</button>
+              )}
             </div>
           ))}
         </div>

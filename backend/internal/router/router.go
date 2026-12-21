@@ -22,6 +22,7 @@ type Options struct {
 	Registry *services.Registry
 	Alarm    *services.Alarm
 	Store    *models.Store
+	Cleaner  *services.Cleaner
 	Version  string
 	Commit   string
 	Dist     http.FileSystem // compiled frontend (web/dist)
@@ -82,13 +83,14 @@ func New(o Options) http.Handler {
 	status := controllers.NewStatusController(o.Registry, o.Alarm)
 	authc := controllers.NewAuthController(cfg, auth, google)
 	tokens := controllers.NewTokenController(cfg, o.Store)
-	info := controllers.NewInfoController(cfg, o.Version, o.Commit)
+	info := controllers.NewInfoController(cfg, o.Store, o.Version, o.Commit)
 	cameras := controllers.NewCameraController(o.Registry, o.Store)
 	backup := controllers.NewBackupController(o.Store)
-	restore := controllers.NewRestoreController(o.Registry)
+	restore := controllers.NewRestoreController(o.Registry, o.Cleaner)
 	discovery := controllers.NewDiscoveryController(cfg, o.Registry)
 	alarm := controllers.NewAlarmController(o.Alarm)
 	media := controllers.NewMediaController(o.Registry)
+	settings := controllers.NewSettingsController(cfg, o.Store, o.Cleaner)
 
 	handle := func(method, path string, h http.HandlerFunc) {
 		engine.Handle(method, path, ginHandler(h))
@@ -107,6 +109,8 @@ func New(o Options) http.Handler {
 	handle(http.MethodPost, "/api/tokens", tokens.Create)
 	handle(http.MethodDelete, "/api/tokens/:id", tokens.Delete)
 	handle(http.MethodGet, "/api/info", info.Show)
+	handle(http.MethodGet, "/api/settings", settings.Show)
+	handle(http.MethodPut, "/api/settings", settings.Update)
 	handle(http.MethodGet, "/api/cameras", cameras.List)
 	handle(http.MethodGet, "/api/cameras/:name/config", cameras.Config)
 	handle(http.MethodPut, "/api/cameras/:name", cameras.Update)
@@ -127,6 +131,7 @@ func New(o Options) http.Handler {
 	handle(http.MethodPost, "/api/cameras/:name/snapshot", cameras.SaveSnapshot)
 	handle(http.MethodPost, "/api/cameras/:name/:flag", cameras.SetFlag)
 	handle(http.MethodGet, "/api/cameras/:name/recordings", cameras.Recordings)
+	handle(http.MethodDelete, "/api/cameras/:name/recordings/:file", cameras.DeleteRecording)
 	handle(http.MethodGet, "/api/cameras/:name/events", cameras.Events)
 	handle(http.MethodGet, "/api/cameras/:name/snapshots", cameras.Snapshots)
 	handle(http.MethodGet, "/media/:name/:file", media.Serve)

@@ -182,7 +182,11 @@ func (s *Store) SetFlag(name, flag string, on bool) error {
 }
 
 func (s *Store) DeleteCamera(name string) error {
-	_, err := s.db.Exec(`DELETE FROM cameras WHERE name = ?`, name)
+	if _, err := s.db.Exec(`DELETE FROM cameras WHERE name = ?`, name); err != nil {
+		return err
+	}
+	// a new camera with the same name must not inherit this one's retention
+	_, err := s.db.Exec(`DELETE FROM settings WHERE key = ?`, keyCameraDays+name)
 	return err
 }
 
