@@ -182,6 +182,15 @@ export const pt = {
   'history.goToTime': 'Ir para a hora',
   'history.invalidTime': 'Hora inválida. Use hh:mm ou hh:mm:ss.',
   'history.clickToSeek': 'Clique para ir a esse horário',
+  'history.play': 'Reproduzir',
+  'history.pause': 'Pausar',
+  'history.backSeconds': 'Voltar {seconds} s',
+  'history.forwardSeconds': 'Avançar {seconds} s',
+  'history.previousClip': 'Trecho anterior',
+  'history.nextClip': 'Próximo trecho',
+  'history.slower': 'Mais lento',
+  'history.faster': 'Mais rápido',
+  'history.speed': 'Velocidade',
 } as const
 
 export type TKey = keyof typeof pt
