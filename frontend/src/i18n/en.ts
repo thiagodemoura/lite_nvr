@@ -184,4 +184,13 @@ export const en: Record<TKey, string> = {
   'history.goToTime': 'Go to time',
   'history.invalidTime': 'Invalid time. Use hh:mm or hh:mm:ss.',
   'history.clickToSeek': 'Click to jump to that time',
+  'history.play': 'Play',
+  'history.pause': 'Pause',
+  'history.backSeconds': 'Back {seconds} s',
+  'history.forwardSeconds': 'Forward {seconds} s',
+  'history.previousClip': 'Previous clip',
+  'history.nextClip': 'Next clip',
+  'history.slower': 'Slower',
+  'history.faster': 'Faster',
+  'history.speed': 'Speed',
 }

@@ -44,3 +44,35 @@ export function barSpans(segs: Segment[], dayStart: number): Span[] {
   }
   return out
 }
+
+// The file just before (the API list comes newest first); the one still being written is never a "previous" target.
+export function previousSegment(segs: Segment[], current: Segment): Segment | null {
+  const earlier = segs.filter(s => !s.recording && ms(s.end) <= ms(current.start) + 1000 && s.file !== current.file)
+  earlier.sort((a, b) => ms(b.start) - ms(a.start))
+  return earlier[0] ?? null
+}
+
+export const SPEEDS = [0.5, 1, 1.5, 2, 4]
+export const SKIP_SECONDS = 10
+
+// One step faster (+1) or slower (-1); an unknown speed snaps to the nearest step first.
+export function stepSpeed(current: number, dir: 1 | -1): number {
+  let nearest = 0
+  SPEEDS.forEach((s, i) => { if (Math.abs(s - current) < Math.abs(SPEEDS[nearest] - current)) nearest = i })
+  return SPEEDS[Math.min(SPEEDS.length - 1, Math.max(0, nearest + dir))]
+}
+
+// Moves `delta` seconds from `at` (seconds into `seg`), crossing into the neighboring file when needed.
+export function relativeSeek(segs: Segment[], seg: Segment, at: number, delta: number): { seg: Segment; offset: number } {
+  const length = (s: Segment) => (ms(s.end) - ms(s.start)) / 1000
+  const target = at + delta
+  if (target < 0) {
+    const prev = previousSegment(segs, seg)
+    return prev ? { seg: prev, offset: Math.max(0, length(prev) + target) } : { seg, offset: 0 }
+  }
+  if (target > length(seg)) {
+    const next = nextSegment(segs, seg)
+    return next ? { seg: next, offset: Math.min(length(next), target - length(seg)) } : { seg, offset: length(seg) }
+  }
+  return { seg, offset: target }
+}

@@ -4,7 +4,8 @@ import type { Live } from '../App'
 import { Toggles } from './Cameras'
 import { useI18n, type TKey } from '../i18n'
 import { NowStamp } from '../components/NowStamp'
-import { barSpans, dayStartMs, nextSegment, parseClock, segmentAt } from '../timeline'
+import { PlayerControls } from '../components/PlayerControls'
+import { barSpans, dayStartMs, nextSegment, parseClock, previousSegment, relativeSeek, segmentAt, SKIP_SECONDS, stepSpeed } from '../timeline'
 
 type Tab = 'rec' | 'ev' | 'snap'
 type Item = { key: string; label: React.ReactNode; detail: string; onClick?: () => void }
@@ -21,6 +22,8 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
   const [clock, setClock] = useState<number | null>(null) // real instant of the frame that is playing
   const [goTo, setGoTo] = useState('')
   const videoRef = useRef<HTMLVideoElement>(null)
+  const [playing, setPlaying] = useState(false)
+  const [speed, setSpeed] = useState(1) // kept across clips
 
   const duration = (start: string, end: string) => {
     const seconds = Math.max(0, Math.round((new Date(end).getTime() - new Date(start).getTime()) / 1000))
@@ -47,7 +50,45 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
     play(key, hit.seg, Math.max(0, hit.offset - 3))
   }
 
+  const togglePlay = () => {
+    const v = videoRef.current
+    if (v) v.paused ? v.play().catch(() => {}) : v.pause()
+  }
+  // Jumps by `seconds`, crossing into the neighboring clip when the target is past either end.
+  const skip = (seconds: number) => {
+    const v = videoRef.current
+    if (!v || !media.seg) return
+    const r = relativeSeek(segs, media.seg, v.currentTime, seconds)
+    if (r.seg.file === media.seg.file) v.currentTime = r.offset
+    else play(r.seg.file, r.seg, r.offset)
+  }
+  const prevClip = media.seg ? previousSegment(segs, media.seg) : null
+  const nextClip = media.seg ? nextSegment(segs, media.seg) : null
+  const changeSpeed = (dir: 1 | -1) => {
+    const s = stepSpeed(speed, dir)
+    setSpeed(s)
+    if (videoRef.current) videoRef.current.playbackRate = s
+  }
+
   const goLive = () => { setSel(''); setClock(null); setMedia({ kind: 'live', src: liveUrl(name) }) }
+
+  // Keyboard: space, arrows (±10 s), < and > (speed). Ignored while typing or on a focused control.
+  useEffect(() => {
+    if (media.kind !== 'video') return
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null
+      if (el && /^(INPUT|SELECT|TEXTAREA|BUTTON|A)$/.test(el.tagName)) return
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      const actions: Record<string, () => void> = {
+        ' ': togglePlay, ArrowLeft: () => skip(-SKIP_SECONDS), ArrowRight: () => skip(SKIP_SECONDS),
+        '<': () => changeSpeed(-1), ',': () => changeSpeed(-1), '>': () => changeSpeed(1), '.': () => changeSpeed(1),
+      }
+      const act = actions[e.key]
+      if (act) { e.preventDefault(); act() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
 
   const dayStart = dayStartMs(date)
   const onBar = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -138,7 +179,8 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
         <div className="player">
           {media.kind === 'video' && (
             <video ref={videoRef} key={media.src} src={media.src} controls autoPlay playsInline
-              onLoadedMetadata={e => { if (media.offset) e.currentTarget.currentTime = media.offset }}
+              onLoadedMetadata={e => { e.currentTarget.playbackRate = speed; if (media.offset) e.currentTarget.currentTime = media.offset }}
+              onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
               onTimeUpdate={e => { if (media.seg) setClock(new Date(media.seg.start).getTime() + e.currentTarget.currentTime * 1000) }}
               onEnded={() => { const next = media.seg && nextSegment(segs, media.seg); if (next) play(next.file, next) }} />
           )}
@@ -158,6 +200,11 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
           ))}
         </div>
       </div>
+      {media.kind === 'video' && (
+        <PlayerControls playing={playing} speed={speed} canPrev={!!prevClip} canNext={!!nextClip}
+          onToggle={togglePlay} onSkip={skip} onPrev={() => prevClip && play(prevClip.file, prevClip)}
+          onNext={() => nextClip && play(nextClip.file, nextClip)} onSlower={() => changeSpeed(-1)} onFaster={() => changeSpeed(1)} />
+      )}
       {media.kind === 'video' && <p className="muted"><a href={media.src + '?download'}>{t('history.downloadThisClip')}</a></p>}
     </div>
   )

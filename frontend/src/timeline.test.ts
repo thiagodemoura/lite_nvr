@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { barSpans, dayStartMs, nextSegment, parseClock, segmentAt } from './timeline'
+import { barSpans, dayStartMs, nextSegment, parseClock, previousSegment, relativeSeek, segmentAt, SPEEDS, stepSpeed } from './timeline'
 import type { Segment } from './api'
 
 const seg = (start: string, end: string, extra: Partial<Segment> = {}): Segment =>
@@ -56,5 +56,49 @@ describe('barSpans', () => {
     const day = dayStartMs('2026-12-20')
     const [s] = barSpans([seg(at(23, 30), new Date(2026, 11, 21, 0, 30).toISOString())], day)
     expect(s.left + s.width).toBeCloseTo(100, 5)
+  })
+})
+
+describe('previousSegment', () => {
+  const a = seg(at(10, 0), at(10, 5)), b = seg(at(10, 5), at(10, 10)), live = seg(at(10, 10), at(10, 12), { recording: true })
+  const segs = [live, b, a] // the API list comes newest first
+  it('returns the file just before, ignoring the one still being written', () => {
+    expect(previousSegment(segs, b)?.file).toBe(a.file)
+    expect(previousSegment(segs, live)?.file).toBe(b.file)
+  })
+  it('returns null for the first file', () => {
+    expect(previousSegment(segs, a)).toBeNull()
+  })
+})
+
+describe('stepSpeed', () => {
+  it('moves through the speed list and stops at both ends', () => {
+    expect(stepSpeed(1, 1)).toBe(1.5)
+    expect(stepSpeed(1, -1)).toBe(0.5)
+    expect(stepSpeed(SPEEDS[SPEEDS.length - 1], 1)).toBe(SPEEDS[SPEEDS.length - 1])
+    expect(stepSpeed(SPEEDS[0], -1)).toBe(SPEEDS[0])
+  })
+  it('snaps an unknown speed to the nearest step before moving', () => {
+    expect(stepSpeed(1.2, 1)).toBe(1.5)
+  })
+})
+
+describe('relativeSeek', () => {
+  const a = seg(at(10, 0), at(10, 5)) // 300 s
+  const b = seg(at(10, 5), at(10, 10))
+  const segs = [b, a]
+  it('stays inside the file when the target is inside it', () => {
+    expect(relativeSeek(segs, a, 100, 10)).toEqual({ seg: a, offset: 110 })
+    expect(relativeSeek(segs, a, 100, -10)).toEqual({ seg: a, offset: 90 })
+  })
+  it('crosses into the next file when going past the end', () => {
+    expect(relativeSeek(segs, a, 295, 10)).toEqual({ seg: b, offset: 5 })
+  })
+  it('crosses into the previous file when going before the start', () => {
+    expect(relativeSeek(segs, b, 4, -10)).toEqual({ seg: a, offset: 294 })
+  })
+  it('clamps at the very start and the very end of the day', () => {
+    expect(relativeSeek(segs, a, 4, -10)).toEqual({ seg: a, offset: 0 })
+    expect(relativeSeek(segs, b, 296, 10)).toEqual({ seg: b, offset: 300 })
   })
 })
