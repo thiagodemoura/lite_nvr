@@ -11,8 +11,7 @@ FROM golang:1.24-alpine AS build
 RUN apk add --no-cache build-base
 WORKDIR /src
 COPY backend/go.mod backend/go.sum* ./
-COPY backend/*.go backend/openapi.yaml ./
-COPY backend/web/docs.html ./web/
+COPY backend/ ./
 COPY --from=web /src/backend/web/dist ./web/dist
 RUN go mod tidy && go mod download
 ARG COMMIT=""

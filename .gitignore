@@ -45,3 +45,4 @@ go.work.sum
 __pycache__/
 *.pyc
 .superpowers/
+graphify-out/
