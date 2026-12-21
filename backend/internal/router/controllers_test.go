@@ -135,7 +135,9 @@ func TestCameraControllerRecordingsEventsAndSnapshots(t *testing.T) {
 	e := newEnv(t)
 	e.addCamera(t, "sala")
 	dir := e.reg.Get("sala").Dir()
-	day := time.Now()
+	// fixed times inside today, so the test does not depend on the time of day it runs
+	now := time.Now()
+	day := time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, time.Local)
 	stamp := func(d time.Time) string { return d.Format("20060102-150405") }
 	seg1 := day.Add(-3 * time.Hour)
 	seg2 := day.Add(-2 * time.Hour)
