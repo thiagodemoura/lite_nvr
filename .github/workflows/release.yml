@@ -71,3 +71,25 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Keeps the registry small: the 2 newest tagged images stay (the one just built and the previous one,
+  # which is the one running in the cluster until the next deploy), the rest is deleted.
+  # Release versions (1.2.3, 1.2, latest) are never touched. It only runs for pushes to main.
+  # It simulates (dry-run) until the repository variable PRUNE_IMAGES is set to "true".
+  prune:
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: prune-images
+    steps:
+      - uses: dataaxiom/ghcr-cleanup-action@v1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          package: litenvr
+          keep-n-tagged: 2
+          exclude-tags: latest,[0-9]*
+          delete-untagged: true
+          delete-ghost-images: true
+          delete-partial-images: true
+          delete-orphaned-images: true
+          dry-run: ${{ vars.PRUNE_IMAGES != 'true' }}
