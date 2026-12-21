@@ -268,3 +268,11 @@ charts/litenvr/  Helm chart (LiteNVR + Mosquitto)
 deploy/          restricted account (RBAC), kubeconfig generator and cluster values
 .github/         release (image + chart) and cluster deploy
 ```
+
+## People and animal detection (optional)
+
+Set `detector.enabled=true` (chart) or `"detector": {"url": "http://host:8000"}` (config.json), then choose
+per camera on the Settings screen: **Label** marks motion events with what was seen; **Only matches** also
+deletes motion clips where no person or animal was found (motion-mode cameras). A clip is kept whenever the
+detector did not answer. A missed detection in "Only matches" loses that clip, so try "Label" first.
+The service is in `detector/` (YOLOX-Tiny, Apache 2.0).

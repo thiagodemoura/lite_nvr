@@ -108,7 +108,7 @@
 ---
 
 ## Out of scope
-- Object classification (person, vehicle, animal) and any AI model.
+- Vehicle classification. (People and animals: see `docs/superpowers/specs/2026-12-21-object-detection-design.md`.)
 - Non-ONVIF vendor event APIs.
 - Changing recording formats or the recording schedule (separate requirements).
 

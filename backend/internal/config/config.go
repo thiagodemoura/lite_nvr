@@ -25,8 +25,14 @@ type Config struct {
 	Auth           *AuthConfig           `json:"auth"`
 	MQTT           *MQTTConfig           `json:"mqtt"`
 	Cameras        []models.CameraConfig `json:"cameras"`
+	Detector       *DetectorConfig       `json:"detector"` // people/animal detection (optional)
 
 	RecordDefault bool `json:"-"` // comes from the -record flag
+}
+
+type DetectorConfig struct {
+	URL            string `json:"url"`             // e.g. http://litenvr-detector:8000
+	TimeoutSeconds int    `json:"timeout_seconds"` // default 10
 }
 
 type AuthConfig struct {
@@ -85,6 +91,12 @@ func Load(path string) (*Config, error) {
 	def(&c.RetentionDays, 7)
 	def(&c.SegmentSeconds, 300)
 	def(&c.CleanupSeconds, 120)
+	if c.Detector != nil {
+		def(&c.Detector.TimeoutSeconds, 10)
+		if c.Detector.URL == "" {
+			c.Detector = nil
+		}
+	}
 	// Passwords and URLs accept ${VARIABLE}, so they can come from a Kubernetes Secret.
 	if c.Auth != nil {
 		c.Auth.User = os.ExpandEnv(c.Auth.User)

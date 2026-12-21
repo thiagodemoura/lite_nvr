@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -61,6 +62,15 @@ type Camera struct {
 	anaWake     chan struct{}
 	evMu        sync.Mutex
 
+	// people and animal detection (nil detector = not configured)
+	detector    Detector
+	detectCfg   func() models.DetectSettings
+	detectEvery time.Duration
+	frameMaxAge time.Duration
+	current     *detection      // of the ongoing motion
+	pending     []*models.Event // ended, waiting for the verdict
+	ctx         context.Context
+
 	source  string                     // ui | config
 	persist func(flag string, on bool) // saves the control in the database
 	stop    context.CancelFunc         // stops this camera
@@ -71,6 +81,7 @@ func newCamera(rec models.CameraRecord, dir, ffmpeg string, segSec int, hooks Ho
 	return &Camera{cfg: rec.CameraConfig, dir: dir, ffmpeg: ffmpeg, segSec: segSec, hooks: hooks,
 		enabled: rec.Enabled, recordOn: rec.RecordEnabled, motionOn: rec.MotionEnabled, alertsOn: rec.AlertsEnabled,
 		source: rec.Source, subs: map[chan []byte]struct{}{}, blindSince: time.Now(),
+		detectEvery: detectInterval, frameMaxAge: detectMaxAge,
 		recWake: make(chan struct{}, 1), anaWake: make(chan struct{}, 1)}
 }
 
@@ -96,6 +107,9 @@ func (c *Camera) Dir() string { return c.dir }
 func (c *Camera) Config() models.CameraConfig { return c.cfg }
 
 func (c *Camera) Start(ctx context.Context, wg *sync.WaitGroup) {
+	c.mu.Lock()
+	c.ctx = ctx
+	c.mu.Unlock()
 	if err := os.MkdirAll(c.dir, 0o755); err != nil {
 		log.Printf("[%s] não consegui criar %s: %v", c.cfg.Name, c.dir, err)
 	}
@@ -481,6 +495,13 @@ func (c *Camera) onRatio(r float64, lighting bool) {
 	c.mu.Unlock()
 	if fire {
 		log.Printf("[%s] movimento detectado (%.1f%%)", c.cfg.Name, r)
+		if d := c.newDetection(); d != nil {
+			c.mu.Lock()
+			c.current = d
+			c.mu.Unlock()
+			c.wg.Add(1)
+			go func() { defer c.wg.Done(); c.classify(d) }()
+		}
 		if c.hooks.Motion != nil {
 			c.hooks.Motion(c, true)
 		}
@@ -498,10 +519,49 @@ func (c *Camera) closeMotionLocked(now time.Time) models.Event {
 
 func (c *Camera) finishMotion(ev models.Event) {
 	log.Printf("[%s] movimento encerrado (%s)", c.cfg.Name, ev.End.Sub(ev.Start).Round(time.Second))
-	c.appendEvent(ev)
+	c.storeEvent(ev)
 	if c.hooks.Motion != nil {
 		c.hooks.Motion(c, false)
 	}
+}
+
+// storeEvent writes the event, after its detection verdict when there is one. Until
+// then it stays visible in Events, so the cleaner does not delete its video.
+func (c *Camera) storeEvent(ev models.Event) {
+	c.mu.Lock()
+	d := c.current
+	c.current = nil
+	if d == nil {
+		c.mu.Unlock()
+		c.appendEvent(ev)
+		return
+	}
+	waiting := ev
+	waiting.Detection = models.Pending
+	c.pending = append(c.pending, &waiting)
+	c.mu.Unlock()
+	close(d.stop)
+	c.wg.Add(1)
+	go func() {
+		defer c.wg.Done()
+		<-d.done
+		c.mu.Lock()
+		ev.Detection, ev.Labels = d.verdict()
+		c.mu.Unlock()
+		c.appendEvent(ev)
+		c.mu.Lock()
+		c.pending = slices.DeleteFunc(c.pending, func(e *models.Event) bool { return e == &waiting })
+		c.mu.Unlock()
+	}()
+}
+
+func (c *Camera) context() context.Context {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.ctx == nil {
+		return context.Background()
+	}
+	return c.ctx
 }
 
 func (c *Camera) forceEndMotion() {
@@ -583,7 +643,12 @@ func (c *Camera) MotionEnabled() bool { c.mu.Lock(); defer c.mu.Unlock(); return
 func (c *Camera) Alerting() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.enabled && c.alertsOn && c.motion
+	if !c.enabled || !c.alertsOn || !c.motion {
+		return false
+	}
+	d := c.current
+	// without a detector answer the alarm behaves as usual
+	return d == nil || !d.settings.AlarmOnlyOnMatch || len(d.labels) > 0 || d.failed
 }
 
 // ---------- live image and photos ----------
@@ -663,6 +728,24 @@ func (c *Camera) appendEvent(e models.Event) {
 // Events returns the events that overlap [from, to], including ongoing ones.
 func (c *Camera) Events(from, to time.Time) []models.Event {
 	var out []models.Event
+	now := time.Now()
+	c.mu.Lock()
+	if c.motion {
+		e := models.Event{Start: c.motionStart, End: now, Kind: models.EventMotion, Peak: c.motionPeak}
+		if c.current != nil {
+			e.Detection, e.Labels = models.Pending, c.current.labels
+		}
+		out = append(out, e)
+	}
+	for _, e := range c.pending {
+		if e.End.After(from) && e.Start.Before(to) {
+			out = append(out, *e)
+		}
+	}
+	if !c.blindSince.IsZero() && now.Sub(c.blindSince) > 15*time.Second {
+		out = append(out, models.Event{Start: c.blindSince, End: now, Kind: models.EventNoAnalysis})
+	}
+	c.mu.Unlock()
 	c.evMu.Lock()
 	for d := DayStart(from).AddDate(0, 0, -1); !d.After(to); d = d.AddDate(0, 0, 1) {
 		raw, err := os.ReadFile(c.eventFile(d))
@@ -680,15 +763,6 @@ func (c *Camera) Events(from, to time.Time) []models.Event {
 		}
 	}
 	c.evMu.Unlock()
-	now := time.Now()
-	c.mu.Lock()
-	if c.motion {
-		out = append(out, models.Event{Start: c.motionStart, End: now, Kind: models.EventMotion, Peak: c.motionPeak})
-	}
-	if !c.blindSince.IsZero() && now.Sub(c.blindSince) > 15*time.Second {
-		out = append(out, models.Event{Start: c.blindSince, End: now, Kind: models.EventNoAnalysis})
-	}
-	c.mu.Unlock()
 	return out
 }
 

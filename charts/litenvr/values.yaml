@@ -88,6 +88,18 @@ extraVolumeMounts: []
 #  - name: hd2
 #    mountPath: /mnt/hd2
 
+# People and animal detection (a second, optional service). What it does with each camera is set
+# on the Settings screen; it is off there until you choose.
+detector:
+  enabled: false
+  image:
+    repository: ghcr.io/thiagodemoura/litenvr-detector
+    tag: ""            # default: image.tag
+    pullPolicy: IfNotPresent
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: "1", memory: 512Mi }   # keeps detection from starving the recorder
+
 service:
   type: ClusterIP
   port: 8080

@@ -26,10 +26,17 @@ type cameraRetention struct {
 	Name  string `json:"name"`
 	Title string `json:"title"`
 	Days  int    `json:"days"` // 0 = default
+
+	Detect *models.DetectSettings `json:"detect"` // null = default
 }
 
 func (ctl *SettingsController) Show(w http.ResponseWriter, r *http.Request) {
 	rs, err := ctl.store.Retention()
+	if err != nil {
+		views.HTTPError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	detect, perCamera, err := ctl.store.Detection()
 	if err != nil {
 		views.HTTPError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -41,11 +48,16 @@ func (ctl *SettingsController) Show(w http.ResponseWriter, r *http.Request) {
 	}
 	cams := make([]cameraRetention, 0, len(recs))
 	for _, rec := range recs {
-		cams = append(cams, cameraRetention{Name: rec.Name, Title: rec.Title, Days: rs.Cameras[rec.Name]})
+		cam := cameraRetention{Name: rec.Name, Title: rec.Title, Days: rs.Cameras[rec.Name]}
+		if d, ok := perCamera[rec.Name]; ok {
+			cam.Detect = &d
+		}
+		cams = append(cams, cam)
 	}
 	out := map[string]any{
 		"default_days": rs.DefaultDays, "config_days": ctl.cfg.RetentionDays, "max_days": models.MaxRetentionDays,
 		"cleanup_cron": rs.CleanupCron, "interval_seconds": ctl.cfg.CleanupSeconds, "cameras": cams,
+		"detect": detect, "detector_available": ctl.cfg.Detector != nil,
 	}
 	if ctl.cleaner != nil {
 		// computed here: the cleaner may not have picked up a change made just now
@@ -68,6 +80,9 @@ func (ctl *SettingsController) Update(w http.ResponseWriter, r *http.Request) {
 		DefaultDays *int           `json:"default_days"`
 		CleanupCron *string        `json:"cleanup_cron"`
 		Cameras     map[string]int `json:"cameras"`
+
+		Detect       *models.DetectSettings            `json:"detect"`
+		CameraDetect map[string]*models.DetectSettings `json:"camera_detect"` // null = default
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		views.HTTPError(w, http.StatusBadRequest, "JSON inválido")
@@ -94,6 +109,41 @@ func (ctl *SettingsController) Update(w http.ResponseWriter, r *http.Request) {
 	if err := rs.Validate(); err != nil {
 		views.HTTPError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	detect, perCamera, err := ctl.store.Detection()
+	if err != nil {
+		views.HTTPError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if body.Detect != nil {
+		detect = *body.Detect
+	}
+	for name, d := range body.CameraDetect {
+		if _, err := ctl.store.GetCamera(name); err != nil {
+			views.HTTPError(w, http.StatusBadRequest, "câmera não encontrada: "+name)
+			return
+		}
+		if d == nil {
+			delete(perCamera, name)
+		} else {
+			perCamera[name] = *d
+		}
+	}
+	all := []models.DetectSettings{detect}
+	for _, d := range perCamera {
+		all = append(all, d)
+	}
+	for _, d := range all {
+		if err := d.Validate(); err != nil {
+			views.HTTPError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	if body.Detect != nil || body.CameraDetect != nil {
+		if err := ctl.store.SaveDetection(detect, perCamera); err != nil {
+			views.HTTPError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 	}
 	if err := ctl.store.SaveRetention(rs); err != nil {
 		views.HTTPError(w, http.StatusInternalServerError, err.Error())

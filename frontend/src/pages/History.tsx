@@ -139,7 +139,8 @@ export function HistoryPage({ name, live }: { name: string; live: Live; query?: 
         const evs: MotionEvent[] = await api.events(name, date)
         setItems(evs.map(e => ({
           key: e.start,
-          label: <>{fmtTime(e.start, locale)} {e.kind === 'motion' ? <span className="tag">{t('history.motion')}</span> : <span className="muted">{t('history.notAnalyzed')}</span>}</>,
+          label: <>{fmtTime(e.start, locale)} {e.kind === 'motion' ? <span className="tag">{t('history.motion')}</span> : <span className="muted">{t('history.notAnalyzed')}</span>}
+            {[...new Set(e.labels?.map(l => (l === 'person' ? l : 'animal')))].map(l => <span key={l} className="tag blue">{t(l === 'person' ? 'detect.person' : 'detect.animal')}</span>)}</>,
           detail: duration(e.start, e.end),
           onClick: () => jumpTo(e.start, e.start),
         })))

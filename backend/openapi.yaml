@@ -48,7 +48,8 @@ paths:
         "200":
           description: >-
             default_days (0 = the configuration's config_days), max_days, cleanup_cron ("" = every interval_seconds),
-            next_run, and cameras [{name, title, days}] where days 0 = the default.
+            next_run, detector_available, detect {mode: off|label|filter, objects, min_confidence, alarm_only_on_match},
+            and cameras [{name, title, days, detect}] where days 0 and detect null = the default.
         "401": { $ref: "#/components/responses/Unauthorized" }
     put:
       tags: [Status]
@@ -67,6 +68,8 @@ paths:
                 cameras:
                   type: object
                   additionalProperties: { type: integer, minimum: 0, maximum: 3650 }
+                detect: { type: object, description: "Default detection settings" }
+                camera_detect: { type: object, description: "Per camera; null = the default" }
       responses:
         "200": { description: The saved settings, as in the GET }
         "400": { description: Invalid days, cron expression or camera name }
@@ -854,6 +857,8 @@ components:
         end: { type: string, format: date-time }
         kind: { type: string, enum: [motion, no_analysis] }
         peak: { type: number, description: "Largest % of the image in motion" }
+        detection: { type: string, enum: [matched, none, unchecked, pending], description: "Absent when detection was off" }
+        labels: { type: array, items: { type: string }, description: "What was found (COCO names)" }
     FoundDevice:
       type: object
       properties:

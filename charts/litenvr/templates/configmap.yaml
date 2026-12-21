@@ -11,6 +11,9 @@
     "mqtt" (dict "host" (include "litenvr.mqttHost" .) "user" "${MQTT_USER}" "password" "${MQTT_PASSWORD}"
                  "prefix" .Values.mqtt.topicPrefix "discovery_prefix" .Values.mqtt.discoveryPrefix)
     "cameras" $cams -}}
+{{- if (.Values.detector | default dict).enabled -}}
+{{- $_ := set $cfg "detector" (dict "url" (printf "http://%s:8000" (printf "%s-detector" (include "litenvr.fullname" .) | trunc 63 | trimSuffix "-"))) -}}
+{{- end -}}
 {{- if .Values.auth.enabled -}}
 {{- $auth := dict "user" .Values.auth.username "password" "${NVR_PASSWORD}" "session_key" "${SESSION_KEY}" -}}
 {{- if .Values.auth.google.enabled -}}

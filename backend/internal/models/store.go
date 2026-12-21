@@ -186,7 +186,7 @@ func (s *Store) DeleteCamera(name string) error {
 		return err
 	}
 	// a new camera with the same name must not inherit this one's retention
-	_, err := s.db.Exec(`DELETE FROM settings WHERE key = ?`, keyCameraDays+name)
+	_, err := s.db.Exec(`DELETE FROM settings WHERE key IN (?, ?)`, keyCameraDays+name, keyCameraDetect+name)
 	return err
 }
 

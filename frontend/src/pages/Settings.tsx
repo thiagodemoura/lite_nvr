@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, Settings } from '../api'
+import { api, DetectSettings, Settings } from '../api'
+import { DetectFields } from '../components/DetectFields'
 import { useI18n } from '../i18n'
 import { shortensRetention } from '../retention'
 
@@ -12,6 +13,8 @@ export function SettingsPage() {
   const [days, setDays] = useState('')
   const [cameras, setCameras] = useState<Record<string, string>>({})
   const [cron, setCron] = useState('')
+  const [detect, setDetect] = useState<DetectSettings | null>(null)
+  const [cameraDetect, setCameraDetect] = useState<Record<string, DetectSettings | null>>({})
   const [msg, setMsg] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -20,6 +23,8 @@ export function SettingsPage() {
     setDays(toField(s.default_days))
     setCameras(Object.fromEntries(s.cameras.map(c => [c.name, toField(c.days)])))
     setCron(s.cleanup_cron)
+    setDetect(s.detect)
+    setCameraDetect(Object.fromEntries(s.cameras.map(c => [c.name, c.detect])))
   }
   useEffect(() => { api.settings().then(load).catch(e => setMsg({ kind: 'bad', text: (e as Error).message })) }, [])
 
@@ -37,7 +42,14 @@ export function SettingsPage() {
       default_days: Number(days),
       cameras: Object.fromEntries(Object.entries(cameras).map(([name, v]) => [name, Number(v)])),
       cleanup_cron: cron.trim(),
+      detect: detect ?? saved.detect,
+      camera_detect: cameraDetect,
     }
+    // turning "only matches" on also applies to clips already labelled
+    const filters = (d: DetectSettings | null | undefined) => d?.mode === 'filter'
+    const startsFiltering = (filters(next.detect) && !filters(saved.detect))
+      || saved.cameras.some(c => filters(cameraDetect[c.name]) && !filters(c.detect))
+    if (startsFiltering && !confirm(t('detect.filterDeletes'))) return
     if (shortensRetention(saved, next) && !confirm(t('settings.shorterRetentionDeletes'))) return
     setMsg(null); setBusy(true)
     try {
@@ -80,6 +92,28 @@ export function SettingsPage() {
           </table>
         )}
       </section>
+
+      {detect && (
+        <section className="card">
+          <h2>{t('detect.title')}</h2>
+          {!saved.detector_available && <div className="msg info">{t('detect.unavailable')}</div>}
+          <p className="muted">{t('detect.defaultForAll')}</p>
+          <DetectFields value={detect} onChange={setDetect} />
+          {saved.cameras.map(c => (
+            <details key={c.name}>
+              <summary>{c.title} {cameraDetect[c.name] ? '•' : ''}</summary>
+              <label className="f" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <input type="checkbox" checked={!cameraDetect[c.name]}
+                  onChange={e => setCameraDetect(v => ({ ...v, [c.name]: e.target.checked ? null : { ...detect } }))} />
+                {t('detect.useDefault')}
+              </label>
+              {cameraDetect[c.name] && (
+                <DetectFields value={cameraDetect[c.name]!} onChange={d => setCameraDetect(v => ({ ...v, [c.name]: d }))} />
+              )}
+            </details>
+          ))}
+        </section>
+      )}
 
       <section className="card">
         <h2>{t('settings.cleanup')}</h2>

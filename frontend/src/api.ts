@@ -55,7 +55,7 @@ export interface CameraView extends Omit<CameraInput, 'password'> {
 }
 
 export interface Segment { file: string; start: string; end: string; size: number; recording: boolean; motion: boolean }
-export interface MotionEvent { start: string; end: string; kind: 'motion' | 'no_analysis'; peak?: number }
+export interface MotionEvent { start: string; end: string; kind: 'motion' | 'no_analysis'; peak?: number; detection?: string; labels?: string[] }
 export interface FoundDevice { ip: string; ports: number[]; onvif?: string; name?: string; model?: string; configured?: string }
 export interface StreamCandidate { label: string; url: string; source: 'onvif' | 'model' | 'manual'; width?: number; height?: number; codec?: string }
 export interface StreamsResult { manufacturer?: string; model?: string; onvif_error?: string; streams: StreamCandidate[] }
@@ -65,12 +65,17 @@ export interface Info {
   retention_days: number; max_disk_gb: number; mqtt: boolean; auth: boolean
 }
 
+export interface DetectSettings {
+  mode: 'off' | 'label' | 'filter'; objects: string[]; min_confidence: number; alarm_only_on_match: boolean
+}
 export interface Settings {
+  detector_available: boolean; detect: DetectSettings
   default_days: number; config_days: number; max_days: number
   cleanup_cron: string; interval_seconds: number; next_run?: string
-  cameras: { name: string; title: string; days: number }[]
+  cameras: { name: string; title: string; days: number; detect: DetectSettings | null }[]
 }
-export interface SettingsUpdate { default_days?: number; cleanup_cron?: string; cameras?: Record<string, number> }
+export interface SettingsUpdate { default_days?: number; cleanup_cron?: string; cameras?: Record<string, number>
+  detect?: DetectSettings; camera_detect?: Record<string, DetectSettings | null> }
 
 export interface AuthMe { method: 'admin' | 'google' | 'token' | 'none'; email: string; session: 'true' | 'false' }
 export interface TokenInfo {

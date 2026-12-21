@@ -9,6 +9,9 @@ type Event struct {
 	End   time.Time `json:"end"`
 	Kind  string    `json:"kind"` // EventMotion | EventNoAnalysis
 	Peak  float64   `json:"peak,omitempty"`
+	// people and animal detection; empty = it was off
+	Detection string   `json:"detection,omitempty"`
+	Labels    []string `json:"labels,omitempty"`
 }
 
 type CameraStatus struct {

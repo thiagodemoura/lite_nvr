@@ -17,6 +17,10 @@ recordings:
 nodeSelector:
   kubernetes.io/hostname: aires
 
+# People and animal detection. Each camera stays off until a mode is chosen on the Settings screen.
+detector:
+  enabled: true
+
 ingress:
   enabled: true
   className: ""

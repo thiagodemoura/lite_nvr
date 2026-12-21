@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -123,6 +124,10 @@ func cleanOnce(cfg *config.Config, rs models.RetentionSettings, cams []*Camera) 
 		var evs []models.Event
 		if motionMode {
 			evs = c.Events(cutoff, now)
+			// "only matches": an event where nothing was found does not save its video
+			if c.detectCfg != nil && c.detectCfg().Mode == models.DetectFilter {
+				evs = slices.DeleteFunc(evs, func(e models.Event) bool { return e.Detection == models.NothingFound })
+			}
 		}
 		for _, s := range ListSegments(c.dir) {
 			if s.Recording {

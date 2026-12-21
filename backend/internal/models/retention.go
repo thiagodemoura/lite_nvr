@@ -100,21 +100,30 @@ func RetentionFromSettings(all map[string]string) (r RetentionSettings, present 
 // Retention reads the saved values. The error matters: a cleanup that took a failed
 // read for "nothing saved" could delete recordings that should be kept.
 func (s *Store) Retention() (RetentionSettings, error) {
-	rows, err := s.db.Query(`SELECT key, value FROM settings`)
+	all, err := s.allSettings()
 	if err != nil {
 		return RetentionSettings{}, err
+	}
+	r, _ := RetentionFromSettings(all)
+	return r, nil
+}
+
+// allSettings is Settings with the read error, for who must not mistake it for "nothing saved".
+func (s *Store) allSettings() (map[string]string, error) {
+	rows, err := s.db.Query(`SELECT key, value FROM settings`)
+	if err != nil {
+		return nil, err
 	}
 	defer rows.Close()
 	all := map[string]string{}
 	for rows.Next() {
 		var k, v string
 		if err := rows.Scan(&k, &v); err != nil {
-			return RetentionSettings{}, err
+			return nil, err
 		}
 		all[k] = v
 	}
-	r, _ := RetentionFromSettings(all)
-	return r, rows.Err()
+	return all, rows.Err()
 }
 
 // SaveRetention replaces all the retention values.

@@ -207,6 +207,19 @@ export const pt = {
   'settings.shorterRetentionDeletes': 'Retenção menor: gravações antigas serão apagadas para sempre na próxima limpeza. Continuar?',
   'history.deleteRecording': 'Apagar gravação',
   'history.deleteRecordingFromTime': 'Apagar para sempre a gravação de {time}?',
+  'detect.title': 'Detecção de pessoas e animais',
+  'detect.mode': 'Modo',
+  'detect.off': 'Desligada',
+  'detect.label': 'Marcar (mantém todos os trechos com movimento)',
+  'detect.filter': 'Só o que encontrar (apaga o resto)',
+  'detect.person': 'Pessoa',
+  'detect.animal': 'Animal',
+  'detect.minConfidence': 'Confiança mínima (%)',
+  'detect.alarmOnlyOnMatch': 'Alarme só quando encontrar',
+  'detect.defaultForAll': 'Padrão para todas as câmeras. Abra uma câmera abaixo para dar ajustes próprios.',
+  'detect.useDefault': 'Usar o padrão',
+  'detect.unavailable': 'O serviço de detecção não está configurado, então estes ajustes ainda não têm efeito.',
+  'detect.filterDeletes': '"Só o que encontrar" apaga para sempre os trechos sem pessoa ou animal, inclusive os já marcados. Uma detecção perdida significa perder o trecho. Continuar?',
 } as const
 
 export type TKey = keyof typeof pt

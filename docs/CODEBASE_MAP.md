@@ -212,6 +212,7 @@ sequenceDiagram
 - **Change authentication:** `auth.go` (`Authenticate`, `needsLogin`), `auth_google.go`, middleware in `web.go`; tests in `auth_*_test.go`.
 - **Add a UI string:** add the key to `frontend/src/i18n/pt.ts` and `en.ts`; use `t('area.key')`.
 - **Change recording or motion:** `camera.go` (`recordOnce`, `analyzeOnce`, `motionDetector`), retention in `storage.go`, its settings in `models/retention.go` and schedule in `services/cleaner.go`.
+- **People/animal detection:** `services/detect.go` (client and per-event sampling), `models/detect.go` (settings, verdicts), the service in `detector/`, chart template `detector.yaml`.
 - **Add a Home Assistant entity:** a platform file in `custom_components/litenvr/`, register it in `PLATFORMS` in `__init__.py`, and add MQTT discovery in `mqtt.go` if it should also exist over MQTT.
 - **Release the image:** merge to `main` (CI builds `sha-<7>`), then `IMAGE_TAG=sha-<7> bash deploy/deploy.sh`.
 - **Release the HA integration:** bump `manifest.json`, then `git tag homeassistant-vX.Y.Z && git push origin homeassistant-vX.Y.Z`; update the files in the separate `home-assistant` chart to deploy.

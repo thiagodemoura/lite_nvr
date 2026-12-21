@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 type Registry struct {
@@ -23,6 +24,8 @@ type Registry struct {
 	ctx   context.Context
 	store *models.Store
 	wg    sync.WaitGroup
+
+	detector Detector // nil = not configured
 
 	mu     sync.RWMutex
 	list   []*Camera
@@ -33,7 +36,11 @@ type Registry struct {
 }
 
 func NewRegistry(ctx context.Context, cfg *config.Config, store *models.Store, hooks Hooks) *Registry {
-	return &Registry{cfg: cfg, hooks: hooks, ctx: ctx, store: store, byName: map[string]*Camera{}}
+	r := &Registry{cfg: cfg, hooks: hooks, ctx: ctx, store: store, byName: map[string]*Camera{}}
+	if d := cfg.Detector; d != nil && d.URL != "" {
+		r.detector = NewHTTPDetector(d.URL, time.Duration(d.TimeoutSeconds)*time.Second)
+	}
+	return r
 }
 
 func (r *Registry) All() []*Camera {
@@ -62,6 +69,19 @@ func (r *Registry) start(rec models.CameraRecord) *Camera {
 		if err := r.store.SetFlag(rec.Name, flag, on); err != nil {
 			log.Printf("[%s] não consegui salvar %s no banco: %v", rec.Name, flag, err)
 		}
+	}
+	c.detector = r.detector
+	// read at every use, so a change applies without restarting the camera
+	c.detectCfg = func() models.DetectSettings {
+		def, cameras, err := r.store.Detection()
+		if err != nil {
+			log.Printf("[%s] não consegui ler a detecção: %v", rec.Name, err)
+			return models.DefaultDetect() // off: nothing gets filtered out
+		}
+		if d, ok := cameras[rec.Name]; ok {
+			return d
+		}
+		return def
 	}
 	r.mu.Lock()
 	r.list = append(r.list, c)
@@ -331,6 +351,9 @@ func (r *Registry) Restore(b models.Backup, mode string) (map[string]int, error)
 	if err := r.restoreRetention(b.Settings, mode); err != nil {
 		return stats, err
 	}
+	if err := r.restoreDetection(b.Settings, mode); err != nil {
+		return stats, err
+	}
 	log.Printf("restauração (%s): %v", mode, stats)
 	return stats, nil
 }
@@ -365,6 +388,29 @@ func (r *Registry) restoreRetention(saved map[string]string, mode string) error 
 		return nil
 	}
 	return r.store.SaveRetention(rs)
+}
+
+func (r *Registry) restoreDetection(saved map[string]string, mode string) error {
+	def, from, present := models.DetectionFromSettings(saved)
+	if !present {
+		return nil
+	}
+	current, cameras, err := r.store.Detection()
+	if err != nil {
+		return err
+	}
+	if _, ok := saved["detect"]; !ok {
+		def = current // only per-camera values in the backup
+	}
+	if mode == "replace" || cameras == nil {
+		cameras = map[string]models.DetectSettings{}
+	}
+	for name, d := range from {
+		if _, err := r.store.GetCamera(name); err == nil {
+			cameras[name] = d
+		}
+	}
+	return r.store.SaveDetection(def, cameras)
 }
 
 func (r *Registry) Wait() { r.wg.Wait() }
