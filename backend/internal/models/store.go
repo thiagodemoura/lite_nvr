@@ -273,3 +273,20 @@ func (s *Store) Check(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", version))
 	return err
 }
+
+// VolumeSeen tells whether the folder's volume marker was written before.
+func (s *Store) VolumeSeen(dir string) (bool, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM settings WHERE key = ?`, "volume:"+dir).Scan(&n)
+	return n > 0, err
+}
+
+func (s *Store) SetVolumeSeen(dir string) error {
+	_, err := s.db.Exec(`INSERT OR IGNORE INTO settings (key, value) VALUES (?, '1')`, "volume:"+dir)
+	return err
+}
+
+func (s *Store) ForgetVolume(dir string) error {
+	_, err := s.db.Exec(`DELETE FROM settings WHERE key = ?`, "volume:"+dir)
+	return err
+}

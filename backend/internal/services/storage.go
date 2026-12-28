@@ -64,7 +64,7 @@ var (
 
 // deleteRecordings deletes the files LiteNVR wrote in a camera's folder, and the folder
 // if nothing else is left. Anything else stays: the folder may be one the user chose.
-func deleteRecordings(camera, dir string) {
+func deleteRecordings(camera, dir string) (markerRemoved bool) {
 	removed := 0
 	purge := func(d string, re *regexp.Regexp) {
 		ents, err := os.ReadDir(d)
@@ -90,8 +90,12 @@ func deleteRecordings(camera, dir string) {
 	purge(dir, segRe)
 	purge(dir, eventFileRe)
 	os.Remove(snapshots) // both only succeed when empty
+	if ents, _ := os.ReadDir(dir); len(ents) == 1 && ents[0].Name() == volumeMarker {
+		markerRemoved = os.Remove(filepath.Join(dir, volumeMarker)) == nil
+	}
 	os.Remove(dir)
 	log.Printf("[%s] %d arquivo(s) da câmera removida apagado(s)", camera, removed)
+	return markerRemoved
 }
 
 type fileRef struct {

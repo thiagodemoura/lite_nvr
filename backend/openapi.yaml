@@ -30,7 +30,7 @@ paths:
   /api/info/check:
     post:
       tags: [Status]
-      summary: Verify that the recordings folder and the database are healthy
+      summary: Verify the recordings folders (including unmounted disks) and the database
       operationId: checkStorage
       requestBody:
         content:
@@ -46,6 +46,14 @@ paths:
                 properties:
                   recordings: { $ref: "#/components/schemas/PathHealth" }
                   database: { $ref: "#/components/schemas/PathHealth" }
+                  cameras:
+                    type: array
+                    description: Cameras that record to a folder of their own
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/PathHealth"
+                        - type: object
+                          properties: { camera: { type: string } }
 
   /api/info:
     get:

@@ -106,6 +106,9 @@ export function BackupPage({ onRestored }: { onRestored: () => void }) {
             <tbody>
               <tr><td className="muted">{t('backup.version')}</td><td>{info.version}</td></tr>
               <tr><td className="muted">{t('backup.recordings')}</td><td><code>{info.recordings_dir}</code>{status(health?.recordings)}</td></tr>
+              {health?.cameras.map(c => (
+                <tr key={c.camera}><td className="muted">{c.camera}</td><td><code>{c.path}</code>{status(c)}</td></tr>
+              ))}
               <tr><td className="muted">{t('backup.database')}</td><td><code>{info.db_path}</code>{status(health?.database)}</td></tr>
               <tr><td className="muted">{t('backup.dataSnapshotsEvents')}</td><td><code>{info.data_dir}</code></td></tr>
               <tr><td className="muted">{t('backup.newCameras')}</td><td>{t(info.record_default ? 'backup.startRecordingRecord' : 'backup.startWithoutRecording')}</td></tr>

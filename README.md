@@ -98,6 +98,8 @@ Values accept `${VARIABLE}` so they can come from environment variables or Secre
 
 **Recordings folder:** each camera records to `recordings_dir/<name>` unless it has its own `storage_path` (an absolute path; system folders are refused). Changing the folder does not move old recordings.
 
+**Disk check:** *Backup → System → Verify paths* tests the recordings folder, the database and the cameras' own folders. LiteNVR leaves a `.litenvr-volume` file in each folder; if it disappears, the disk is probably not mounted. After replacing a disk on purpose, create that file in the new folder.
+
 **Passwords:** they live in the database, separate from the URL, with the file set to mode `600`. The API and the UI never return the password. The backup includes it only if you tick the option.
 
 ## Login and access

@@ -294,7 +294,12 @@ func (r *Registry) RemoveWithRecordings(name string) error {
 			return nil
 		}
 	}
-	deleteRecordings(name, dir)
+	if deleteRecordings(name, dir) {
+		// the folder is gone: a camera added there later starts over
+		if err := r.store.ForgetVolume(r.DirFor(rec)); err != nil {
+			log.Printf("[%s] não consegui esquecer a pasta %s: %v", name, dir, err)
+		}
+	}
 	return nil
 }
 

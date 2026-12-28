@@ -101,6 +101,16 @@ func main() {
 		log.Print("nenhuma câmera ainda: abra a tela web e use \"Procurar câmeras\"")
 	}
 
+	// marks the disks while they are there, and says so in the log when one is not
+	go func() {
+		h := services.CheckStorage(cfg, store, reg.All())
+		for _, p := range append([]services.PathHealth{h.Recordings, h.Database}, cameraPaths(h.Cameras)...) {
+			if !p.OK {
+				log.Printf("armazenamento: %s: %s", p.Path, p.Error)
+			}
+		}
+	}()
+
 	var wg sync.WaitGroup
 	if ha != nil {
 		wg.Add(1)
@@ -138,4 +148,11 @@ func envOr(k, d string) string {
 		return v
 	}
 	return d
+}
+
+func cameraPaths(cameras []services.CameraHealth) (out []services.PathHealth) {
+	for _, c := range cameras {
+		out = append(out, c.PathHealth)
+	}
+	return out
 }

@@ -84,7 +84,7 @@ export interface TokenInfo {
 }
 
 export interface PathHealth { path: string; ok: boolean; error?: string }
-export interface StorageCheck { recordings: PathHealth; database: PathHealth }
+export interface StorageCheck { recordings: PathHealth; database: PathHealth; cameras: (PathHealth & { camera: string })[] }
 
 export const UNAUTHORIZED_EVENT = 'litenvr:unauthorized'
 

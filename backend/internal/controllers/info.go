@@ -12,14 +12,16 @@ import (
 type InfoController struct {
 	cfg     *config.Config
 	store   *models.Store
+	reg     *services.Registry
 	version string
 	commit  string
 }
 
-func NewInfoController(cfg *config.Config, store *models.Store, version string, commit string) *InfoController {
+func NewInfoController(cfg *config.Config, store *models.Store, reg *services.Registry, version string, commit string) *InfoController {
 	return &InfoController{
 		cfg:     cfg,
 		store:   store,
+		reg:     reg,
 		version: version,
 		commit:  commit,
 	}
@@ -41,10 +43,7 @@ func (ctl *InfoController) Show(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// Check verifies that the recordings folder and the database can be used.
+// Check verifies that the recordings folders and the database can be used.
 func (ctl *InfoController) Check(w http.ResponseWriter, r *http.Request) {
-	views.WriteJSON(w, map[string]any{
-		"recordings": services.CheckRecordings(ctl.cfg.RecordingsDir),
-		"database":   services.CheckDatabase(ctl.cfg.DBPath, ctl.store),
-	})
+	views.WriteJSON(w, services.CheckStorage(ctl.cfg, ctl.store, ctl.reg.All()))
 }

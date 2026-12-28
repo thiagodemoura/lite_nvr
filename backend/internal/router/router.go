@@ -83,7 +83,7 @@ func New(o Options) http.Handler {
 	status := controllers.NewStatusController(o.Registry, o.Alarm)
 	authc := controllers.NewAuthController(cfg, auth, google)
 	tokens := controllers.NewTokenController(cfg, o.Store)
-	info := controllers.NewInfoController(cfg, o.Store, o.Version, o.Commit)
+	info := controllers.NewInfoController(cfg, o.Store, o.Registry, o.Version, o.Commit)
 	cameras := controllers.NewCameraController(o.Registry, o.Store)
 	backup := controllers.NewBackupController(o.Store)
 	restore := controllers.NewRestoreController(o.Registry, o.Cleaner)
