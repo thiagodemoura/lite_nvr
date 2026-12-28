@@ -109,6 +109,7 @@ func New(o Options) http.Handler {
 	handle(http.MethodPost, "/api/tokens", tokens.Create)
 	handle(http.MethodDelete, "/api/tokens/:id", tokens.Delete)
 	handle(http.MethodGet, "/api/info", info.Show)
+	handle(http.MethodPost, "/api/info/check", info.Check)
 	handle(http.MethodGet, "/api/settings", settings.Show)
 	handle(http.MethodPut, "/api/settings", settings.Update)
 	handle(http.MethodGet, "/api/cameras", cameras.List)

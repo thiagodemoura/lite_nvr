@@ -4,6 +4,7 @@ package models
 // the alarm state and other settings. A single file, at <data_dir>/litenvr.db.
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -253,4 +254,22 @@ func SplitCreds(raw string) (clean, user, pass string) {
 		pass = p
 	}
 	return clean, user, pass
+}
+
+// Check runs SQLite's integrity check and rewrites the schema version, so a database
+// that can be read but not written is reported too.
+func (s *Store) Check(ctx context.Context) error {
+	var result string
+	if err := s.db.QueryRowContext(ctx, "PRAGMA quick_check(1)").Scan(&result); err != nil {
+		return err
+	}
+	if result != "ok" {
+		return errors.New(result)
+	}
+	var version int
+	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", version))
+	return err
 }

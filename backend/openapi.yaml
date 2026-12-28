@@ -27,6 +27,26 @@ tags:
   - name: Backup
   - name: Access
 paths:
+  /api/info/check:
+    post:
+      tags: [Status]
+      summary: Verify that the recordings folder and the database are healthy
+      operationId: checkStorage
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200":
+          description: One result per path; an unhealthy path is still a 200
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  recordings: { $ref: "#/components/schemas/PathHealth" }
+                  database: { $ref: "#/components/schemas/PathHealth" }
+
   /api/info:
     get:
       tags: [Status]
@@ -828,6 +848,12 @@ components:
         settings:
           type: object
           additionalProperties: { type: string }
+    PathHealth:
+      type: object
+      properties:
+        path: { type: string }
+        ok: { type: boolean }
+        error: { type: string, description: Present when ok is false }
     Info:
       type: object
       properties:

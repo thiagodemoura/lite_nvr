@@ -83,6 +83,9 @@ export interface TokenInfo {
   created_at: string; expires_at: string | null; last_used_at: string | null
 }
 
+export interface PathHealth { path: string; ok: boolean; error?: string }
+export interface StorageCheck { recordings: PathHealth; database: PathHealth }
+
 export const UNAUTHORIZED_EVENT = 'litenvr:unauthorized'
 
 // quiet: a 401 here is a normal answer (e.g. wrong password), not a "lost session".
@@ -107,6 +110,7 @@ const enc = encodeURIComponent
 export const api = {
   status: () => req<{ alarm: AlarmState; cameras: CameraStatus[] }>('GET', 'api/status'),
   info: () => req<Info>('GET', 'api/info'),
+  checkStorage: () => req<StorageCheck>('POST', 'api/info/check', {}),
   settings: () => req<Settings>('GET', 'api/settings'),
   saveSettings: (s: SettingsUpdate) => req<Settings>('PUT', 'api/settings', s),
   alarm: (command: 'ARM_AWAY' | 'ARM_HOME' | 'DISARM') => req<{ alarm: AlarmState }>('POST', 'api/alarm', { command }),

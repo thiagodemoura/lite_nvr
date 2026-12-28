@@ -3,6 +3,7 @@ package controllers
 import (
 	"litenvr/internal/config"
 	"litenvr/internal/models"
+	"litenvr/internal/services"
 	"litenvr/internal/views"
 	"net/http"
 )
@@ -37,5 +38,13 @@ func (ctl *InfoController) Show(w http.ResponseWriter, r *http.Request) {
 		"version": ctl.version, "commit": ctl.commit, "data_dir": ctl.cfg.DataDir, "recordings_dir": ctl.cfg.RecordingsDir,
 		"db_path": ctl.cfg.DBPath, "record_default": ctl.cfg.RecordDefault, "retention_days": rs.Days("", ctl.cfg.RetentionDays),
 		"max_disk_gb": ctl.cfg.MaxDiskGB, "mqtt": ctl.cfg.MQTT != nil, "auth": ctl.cfg.Auth != nil,
+	})
+}
+
+// Check verifies that the recordings folder and the database can be used.
+func (ctl *InfoController) Check(w http.ResponseWriter, r *http.Request) {
+	views.WriteJSON(w, map[string]any{
+		"recordings": services.CheckRecordings(ctl.cfg.RecordingsDir),
+		"database":   services.CheckDatabase(ctl.cfg.DBPath, ctl.store),
 	})
 }

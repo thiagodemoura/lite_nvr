@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, Info } from '../api'
+import { api, Info, PathHealth, StorageCheck } from '../api'
 import { useI18n } from '../i18n'
 import { Tokens } from '../components/Tokens'
 
@@ -12,6 +12,9 @@ export function BackupPage({ onRestored }: { onRestored: () => void }) {
   const [msg, setMsg] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  const [health, setHealth] = useState<StorageCheck | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [checkError, setCheckError] = useState('')
   useEffect(() => { api.info().then(setInfo).catch(() => {}) }, [])
 
   const pick = async (f: File | undefined) => {
@@ -38,6 +41,17 @@ export function BackupPage({ onRestored }: { onRestored: () => void }) {
     } catch (e) { setMsg({ kind: 'bad', text: (e as Error).message }) }
     finally { setBusy(false) }
   }
+
+  const check = async () => {
+    setChecking(true); setHealth(null); setCheckError('')
+    try { setHealth(await api.checkStorage()) }
+    catch (e) { setCheckError((e as Error).message) }
+    finally { setChecking(false) }
+  }
+
+  const status = (h?: PathHealth) => h && (
+    <div className={'msg ' + (h.ok ? 'ok' : 'bad')}>{h.ok ? t('backup.healthy') : t('backup.unhealthy', { error: h.error ?? '' })}</div>
+  )
 
   const n = file?.data.cameras.length ?? 0
   const withPass = file?.data.includes_secrets
@@ -91,8 +105,8 @@ export function BackupPage({ onRestored }: { onRestored: () => void }) {
           <table>
             <tbody>
               <tr><td className="muted">{t('backup.version')}</td><td>{info.version}</td></tr>
-              <tr><td className="muted">{t('backup.recordings')}</td><td><code>{info.recordings_dir}</code></td></tr>
-              <tr><td className="muted">{t('backup.database')}</td><td><code>{info.db_path}</code></td></tr>
+              <tr><td className="muted">{t('backup.recordings')}</td><td><code>{info.recordings_dir}</code>{status(health?.recordings)}</td></tr>
+              <tr><td className="muted">{t('backup.database')}</td><td><code>{info.db_path}</code>{status(health?.database)}</td></tr>
               <tr><td className="muted">{t('backup.dataSnapshotsEvents')}</td><td><code>{info.data_dir}</code></td></tr>
               <tr><td className="muted">{t('backup.newCameras')}</td><td>{t(info.record_default ? 'backup.startRecordingRecord' : 'backup.startWithoutRecording')}</td></tr>
               <tr><td className="muted">{t('backup.retention')}</td><td>{info.retention_days} {t('backup.days')}{info.max_disk_gb ? t('backup.limitSizeGb', { size: info.max_disk_gb }) : ''}</td></tr>
@@ -100,6 +114,10 @@ export function BackupPage({ onRestored }: { onRestored: () => void }) {
             </tbody>
           </table>
         ) : <span className="spin" />}
+        <div className="row" style={{ marginTop: 10 }}>
+          <button disabled={checking} onClick={check}>{checking && <span className="spin" />}{t('backup.verifyPaths')}</button>
+        </div>
+        {checkError && <div className="msg bad">{checkError}</div>}
         <p className="muted">{t('backup.theGlobalRecordingsFolderIs')}</p>
       </section>
     </div>

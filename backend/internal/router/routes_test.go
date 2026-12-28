@@ -61,6 +61,7 @@ var wantRoutes = []string{
 	"POST /api/discovery/scan",
 	"POST /api/discovery/streams",
 	"POST /api/discovery/test",
+	"POST /api/info/check",
 	"POST /api/restore",
 	"POST /api/tokens",
 	"POST /auth/admin",
